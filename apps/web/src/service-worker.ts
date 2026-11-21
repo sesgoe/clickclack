@@ -105,7 +105,8 @@ async function showPushNotification(payload: PushPayload): Promise<void> {
     body: (authorized && payload.body) || "Open ClickClack to check your messages.",
     tag: (authorized && payload.tag) || "clickclack",
     icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    // Android draws the status-bar badge from the alpha channel alone: an opaque icon is a white square.
+    badge: "/badge-96.png",
     data: { url },
   });
 }
