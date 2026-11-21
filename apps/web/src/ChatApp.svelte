@@ -15,7 +15,7 @@
   import { desktop } from "./lib/desktop";
   import { healPushSubscription } from "./lib/webPush";
   import { takePushLanding } from "./lib/push-landing";
-  import { probeMediaDimensions } from "./lib/media";
+  import { probeMediaDimensions, type MediaProbe } from "./lib/media";
   import { markdownImageViewerURL } from "./lib/actions/markdown";
   import {
     INITIAL_MESSAGE_LIMIT,
@@ -2300,27 +2300,51 @@
     };
   }
 
+  // Why the active conversation cannot take a message right now, or null when it can.
+  function sendBlockedNotice(): { kind: "ephemeral" | "error"; text: string } | null {
+    if (selectedDirect && !selectedDirectWritable) {
+      return { kind: "error", text: "This conversation has no active recipient" };
+    }
+    if (selectedChannelArchived) return { kind: "error", text: ARCHIVED_CHANNEL_NOTICE };
+    if (!selectedChannelID && !selectedDirectID) {
+      return { kind: "ephemeral", text: "Pick or create a channel to send a message." };
+    }
+    return null;
+  }
+
+  function activeReplyQuote(): Message | null {
+    const activeContext: "channel" | "dm" = selectedDirectID ? "dm" : "channel";
+    return replyTarget && replyContext === activeContext ? replyTarget : null;
+  }
+
+  function draftForActiveConversation(body: string, quote: Message | null, upload?: Upload): OutgoingDraft {
+    return {
+      body,
+      quotedMessageID: quote?.id,
+      upload,
+      workspaceID: selectedWorkspaceID,
+      channelID: selectedChannelID || undefined,
+      directConversationID: selectedDirectID || undefined,
+      topicID: selectedChannelID ? selectedComposerTopicID || undefined : undefined,
+      topicFilterID: activeTopicFilterID,
+      topicFilterGeneration,
+      viewKey: currentConversationKey(),
+    };
+  }
+
   async function sendMessage() {
     const body = messageBody.trim();
     if (!body) return;
-    if (selectedDirect && !selectedDirectWritable) {
-      composerNotice = { kind: "error", text: "This conversation has no active recipient" };
-      return;
-    }
-    if (selectedChannelArchived) {
-      composerNotice = { kind: "error", text: ARCHIVED_CHANNEL_NOTICE };
-      return;
-    }
-    if (!selectedChannelID && !selectedDirectID) {
-      composerNotice = { kind: "ephemeral", text: "Pick or create a channel to send a message." };
+    const blocked = sendBlockedNotice();
+    if (blocked) {
+      composerNotice = blocked;
       return;
     }
     stopTyping();
     composerNotice = null;
     const dispatchGeneration = ++slashDispatchGeneration;
     const conversationKey = currentConversationKey();
-    const activeContext: "channel" | "dm" = selectedDirectID ? "dm" : "channel";
-    const quote = replyTarget && replyContext === activeContext ? replyTarget : null;
+    const quote = activeReplyQuote();
     // Registered HTTP slash commands dispatch through the hook endpoint in
     // channels (Slack semantics: the invocation itself is never posted).
     // Bot-declared and unknown commands fall through to a plain message.
@@ -2341,18 +2365,7 @@
         return;
       }
     }
-    const draft: OutgoingDraft = {
-      body,
-      quotedMessageID: quote?.id,
-      upload: pendingUpload || undefined,
-      workspaceID: selectedWorkspaceID,
-      channelID: selectedChannelID || undefined,
-      directConversationID: selectedDirectID || undefined,
-      topicID: selectedChannelID ? selectedComposerTopicID || undefined : undefined,
-      topicFilterID: activeTopicFilterID,
-      topicFilterGeneration,
-      viewKey: currentConversationKey(),
-    };
+    const draft = draftForActiveConversation(body, quote, pendingUpload || undefined);
     messageBody = "";
     if (quote) clearReplyTarget();
     clearPendingUpload();
@@ -2978,6 +2991,17 @@
     pendingUpload = null;
   }
 
+  async function postUpload(workspaceID: string, file: File, probe: MediaProbe, signal?: AbortSignal): Promise<Upload> {
+    const form = new FormData();
+    form.set("workspace_id", workspaceID);
+    form.set("file", file);
+    if (probe.width > 0) form.set("width", String(probe.width));
+    if (probe.height > 0) form.set("height", String(probe.height));
+    if (probe.durationMS > 0) form.set("duration_ms", String(probe.durationMS));
+    const data = await api<{ upload: Upload }>("/api/uploads", { method: "POST", body: form, signal });
+    return data.upload;
+  }
+
   async function uploadFile(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -2993,14 +3017,8 @@
     try {
       const probe = await probeMediaDimensions(file, controller.signal);
       if (!isCurrent()) return;
-      const form = new FormData();
-      form.set("workspace_id", workspaceID);
-      form.set("file", file);
-      if (probe.width > 0) form.set("width", String(probe.width));
-      if (probe.height > 0) form.set("height", String(probe.height));
-      if (probe.durationMS > 0) form.set("duration_ms", String(probe.durationMS));
-      const data = await api<{ upload: Upload }>("/api/uploads", { method: "POST", body: form, signal: controller.signal });
-      if (isCurrent()) pendingUpload = data.upload;
+      const upload = await postUpload(workspaceID, file, probe, controller.signal);
+      if (isCurrent()) pendingUpload = upload;
     } catch (error) {
       if (isCurrent()) composerNotice = { kind: "error", text: readableAPIError(error, "Could not upload file") };
     } finally {
