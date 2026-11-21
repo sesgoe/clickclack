@@ -84,6 +84,12 @@ Each notification is a JSON payload under 3 KB, encrypted for one subscription:
 { "user_id": "usr_...", "title": "Ari in #general", "body": "the build is green", "tag": "clickclack:msg_...", "url": "/app/wsp_.../chn_..." }
 ```
 
+The notification's `icon` is the app icon. Its `badge`, which Android shows in the status bar, is
+`/badge-96.png`: white on transparent, because Android draws a badge from its alpha channel and an opaque
+icon there shows as a white square. `apps/web/static/badge.svg` is its source
+(`rsvg-convert -w 96 -h 96 badge.svg -o badge-96.png`). A server behind an authenticating proxy must serve
+it as it serves the other icons.
+
 The title matches the one an open tab shows, including "ClickClack" in place of
 an author with no name, and the tag matches too, so a
 device that both has the app open and receives a push shows one notification
