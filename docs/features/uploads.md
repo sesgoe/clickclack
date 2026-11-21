@@ -66,7 +66,8 @@ The web client renders common previewable types in compact attachment cards:
 
 - `image/*` inline, preserving recorded dimensions when available.
 - `video/*` as inline native players with controls.
-- `audio/*` as inline native audio controls.
+- `audio/*` as inline native audio controls, with the recorded length when the
+  upload has one.
 - `application/pdf` as a document card with the filename, size, authenticated
   download link, and an explicit open action.
 - `text/plain` as a lightweight text-file card.
@@ -76,6 +77,29 @@ Other content types appear as authenticated download cards that link to
 for the safe preview set (`image`, `video`, `audio`, `text/plain`, and
 `application/pdf`) and keeps `X-Content-Type-Options: nosniff` plus a sandbox
 content-security policy on upload responses.
+
+### Voice notes
+
+The channel and direct-message composers have a record button beside Send, shown
+where the browser can record audio (`MediaRecorder` and `getUserMedia`):
+
+- **Hold** it to record and **let go** to send. Sliding left before letting go
+  cancels the recording.
+- **Tap** it to record hands-free. Cancel and Send replace the composer until
+  one is chosen. Letting go before the microphone is ready, as when the browser
+  is still asking for permission, also records hands-free, so nothing is sent
+  empty.
+- The keyboard works the same as a tap: Enter or Space on the button starts a
+  recording, and again on Send sends it.
+
+A voice note is an ordinary message with one audio attachment, so it needs no
+new endpoint and every client and bot already receives it. The browser records
+Opus in WebM (Chromium, Firefox) or AAC in MP4 (Safari); the upload carries the
+bare media type, a `voice-note-YYYYMMDD-HHMMSS` filename, and `duration_ms`.
+Because a message requires a body, the note's body is `Voice note (m:ss)`. It
+is sent on its own: the text draft and any pending attachment stay in the
+composer. Recording stops and sends itself after ten minutes. A blocked or
+missing microphone is reported in the composer.
 
 ### Artifact viewer
 

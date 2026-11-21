@@ -16,6 +16,7 @@
   import { healPushSubscription } from "./lib/webPush";
   import { takePushLanding } from "./lib/push-landing";
   import { probeMediaDimensions, type MediaProbe } from "./lib/media";
+  import { voiceNoteBody, type VoiceRecording } from "./lib/voice-note";
   import { markdownImageViewerURL } from "./lib/actions/markdown";
   import {
     INITIAL_MESSAGE_LIMIT,
@@ -2372,6 +2373,27 @@
     await dispatchDraft(draft);
   }
 
+  // A voice note is its own message: the text draft and any pending attachment stay put.
+  async function sendVoiceNote({ file, durationMS }: VoiceRecording) {
+    const blocked = sendBlockedNotice();
+    if (blocked) {
+      composerNotice = blocked;
+      return;
+    }
+    composerNotice = null;
+    const quote = activeReplyQuote();
+    // Taken now, so the note lands where it was recorded even if the upload outlasts a
+    // switch to another conversation.
+    const draft = draftForActiveConversation(voiceNoteBody(durationMS), quote);
+    if (quote) clearReplyTarget();
+    try {
+      const upload = await postUpload(draft.workspaceID, file, { width: 0, height: 0, durationMS });
+      await dispatchDraft({ ...draft, upload });
+    } catch (error) {
+      composerNotice = { kind: "error", text: readableAPIError(error, "Could not send the voice note") };
+    }
+  }
+
   async function dispatchRegisteredCommand(
     channelID: string,
     command: string,
@@ -4236,6 +4258,9 @@
       onInputRef={(node) => (messageInput = node)}
       onUploadFile={uploadFile}
       onRemoveUpload={clearPendingUpload}
+      showVoice
+      onVoiceNote={(recording) => void sendVoiceNote(recording)}
+      onVoiceError={(text) => (composerNotice = { kind: "error", text })}
       onClearReply={clearReplyTarget}
     />
     </div>
