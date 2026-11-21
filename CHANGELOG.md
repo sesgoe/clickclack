@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Record and send a voice note from the channel and direct-message composers: hold the new record button and let go to send, slide left to cancel, or tap it to record hands-free. Audio attachments now show their recorded length.
 - Name one-time signing-secret fields for screen readers when rotating slash-command and event-subscription secrets. Thanks @KrasimirKralev.
 - Refresh eligible web, desktop, and development dependencies while preserving the Node/Go floors, security overrides, and the matched SQLite/libc pair.
 

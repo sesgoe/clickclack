@@ -8,6 +8,9 @@
   import ComposerToolbar from "./ComposerToolbar.svelte";
   import GifPicker from "./GifPicker.svelte";
   import ReplyPreview from "./ReplyPreview.svelte";
+  import VoiceRecorder from "./VoiceRecorder.svelte";
+  import type { VoiceRecording } from "../../lib/voice-note";
+  import { voiceNotesSupported } from "../../lib/voice-recorder";
 
   type ActiveToken = {
     kind: "slash" | "mention";
@@ -38,6 +41,7 @@
     replyTarget?: Message | null;
     showUpload?: boolean;
     showToolbar?: boolean;
+    showVoice?: boolean;
     slashCommands?: SlashCommand[];
     botCommands?: WorkspaceBotCommand[];
     mentionPeople?: User[];
@@ -50,6 +54,8 @@
     onUploadFile?: (event: Event) => void;
     onRemoveUpload?: () => void;
     onClearReply?: () => void;
+    onVoiceNote?: (recording: VoiceRecording) => void;
+    onVoiceError?: (message: string) => void;
   };
 
   let {
@@ -62,6 +68,7 @@
     replyTarget = null,
     showUpload = false,
     showToolbar = false,
+    showVoice = false,
     slashCommands = [],
     botCommands = [],
     mentionPeople = [],
@@ -74,6 +81,8 @@
     onUploadFile = () => {},
     onRemoveUpload = () => {},
     onClearReply = () => {},
+    onVoiceNote = () => {},
+    onVoiceError = () => {},
   }: Props = $props();
 
   let input: HTMLTextAreaElement | null = $state(null);
@@ -82,6 +91,8 @@
   let selectedSuggestionIndex = $state(0);
   let showGifPicker = $state(false);
   let gifQuery = $state("");
+  let voiceActive = $state(false);
+  const voiceAvailable = voiceNotesSupported();
 
   const filteredGifs = $derived.by(() => {
     const query = gifQuery.trim().toLowerCase();
@@ -350,7 +361,7 @@
     {#if replyTarget}
       <ReplyPreview target={replyTarget} onClear={onClearReply} />
     {/if}
-    <div class="composer-row">
+    <div class="composer-row" class:is-recording={voiceActive}>
       {#if showUpload}
         <label class="composer-icon" title="Upload file">
           <input type="file" aria-label="Upload file" {disabled} onchange={onUploadFile} />
@@ -373,6 +384,14 @@
         onmouseup={() => updateCaret()}
         onselect={() => updateCaret()}
       ></textarea>
+      {#if showVoice && voiceAvailable}
+        <VoiceRecorder
+          {disabled}
+          onSend={onVoiceNote}
+          onError={onVoiceError}
+          onActive={(active) => (voiceActive = active)}
+        />
+      {/if}
       <button type="submit" class="send" aria-label={submitLabel} disabled={disabled || !value.trim()}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
           <path fill="currentColor" d="M3 3.5 21 12 3 20.5l3.6-7.5L15 12 6.6 11l-3.6-7.5Z"/>

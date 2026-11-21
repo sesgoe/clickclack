@@ -164,7 +164,7 @@
       <span class="file-icon" aria-hidden="true">♪</span>
       <span>
         <strong>{upload.filename}</strong>
-        <small>{formatBytes(upload.byte_size)}</small>
+        <small>{durationLabel ? `${durationLabel} · ` : ""}{formatBytes(upload.byte_size)}</small>
       </span>
     </div>
     <audio controls preload="metadata" src={url}>
