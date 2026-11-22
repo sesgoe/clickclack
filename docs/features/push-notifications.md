@@ -260,6 +260,10 @@ depending on the browser.
   log, and a restart drops whatever is still queued after five seconds. A
   deployment that needs every alert delivered needs a durable queue, which
   this feature does not provide.
+- Every push is sent with `Urgency: high`, so the push service wakes a
+  sleeping phone for it. Sent as `normal`, Android held an alert until the
+  phone next woke, 24 minutes in the case that prompted the change. A phone
+  whose battery settings put the browser to sleep can still deliver late.
 
 - The server does not know what the phone is looking at, so a message in a
   channel the user is currently reading in the installed app still raises a
