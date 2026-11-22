@@ -30,12 +30,11 @@ const (
 	// notificationTTL asks the push service to hold an undelivered message for
 	// a day, which covers a phone that is off overnight.
 	notificationTTL = 24 * 60 * 60
-	// notificationUrgency asks the push service to wake a sleeping phone. Under
-	// "normal", Android's push service holds a message while the phone dozes
-	// and hands it over at the next maintenance window, up to half an hour or
-	// more later. Every push here is an alert a person asked for and the
-	// service worker always shows, which is what "high" is for (RFC 8030,
-	// section 5.3).
+	// notificationUrgency asks the push service to wake a sleeping phone.
+	// Chrome for Android handles only a high-priority push at once; any other
+	// becomes a background job that Android can delay while the phone dozes.
+	// Every push here is an alert a person asked for and the service worker
+	// always shows, which is what "high" is for (RFC 8030, section 5.3).
 	notificationUrgency = "high"
 )
 
