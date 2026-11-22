@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Send push notifications with high urgency, so a sleeping Android phone is woken for an alert instead of receiving it at its next maintenance window, which had delivered one 24 minutes late.
+- Send push notifications with high urgency, so Chrome for Android handles an alert at once instead of queueing it as a background job that a dozing phone delays.
 - Show the ClickClack keycaps in Android's status bar for a push notification, instead of a white square: the notification badge is now a transparent single-colour icon.
 - Record and send a voice note from the channel and direct-message composers: hold the new record button and let go to send, slide left to cancel, or tap it to record hands-free. Audio attachments now show their recorded length.
 - Name one-time signing-secret fields for screen readers when rotating slash-command and event-subscription secrets. Thanks @KrasimirKralev.
