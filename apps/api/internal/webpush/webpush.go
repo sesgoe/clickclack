@@ -30,6 +30,13 @@ const (
 	// notificationTTL asks the push service to hold an undelivered message for
 	// a day, which covers a phone that is off overnight.
 	notificationTTL = 24 * 60 * 60
+	// notificationUrgency asks the push service to wake a sleeping phone. Under
+	// "normal", Android's push service holds a message while the phone dozes
+	// and hands it over at the next maintenance window, up to half an hour or
+	// more later. Every push here is an alert a person asked for and the
+	// service worker always shows, which is what "high" is for (RFC 8030,
+	// section 5.3).
+	notificationUrgency = "high"
 )
 
 // ErrSubscriptionGone reports that the push service has permanently rejected
@@ -117,7 +124,7 @@ func (s *Sender) Send(ctx context.Context, subscription Subscription, message Me
 	request.Header.Set("Content-Encoding", "aes128gcm")
 	request.Header.Set("Content-Type", "application/octet-stream")
 	request.Header.Set("TTL", strconv.Itoa(notificationTTL))
-	request.Header.Set("Urgency", "normal")
+	request.Header.Set("Urgency", notificationUrgency)
 	response, err := s.httpClient().Do(request)
 	if err != nil {
 		return fmt.Errorf("push service %s: %w", RelayHost(subscription.Endpoint), withoutEndpoint(err))

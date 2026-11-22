@@ -45,7 +45,7 @@ func TestSendDeliversAnEncryptedPayload(t *testing.T) {
 	if got := header.Get("TTL"); got != strconv.Itoa(notificationTTL) {
 		t.Fatalf("ttl %q", got)
 	}
-	if got := header.Get("Urgency"); got != "normal" {
+	if got := header.Get("Urgency"); got != "high" {
 		t.Fatalf("urgency %q", got)
 	}
 	authorization := header.Get("Authorization")
