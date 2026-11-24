@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import Avatar from "../avatar/Avatar.svelte";
   import AccountSettingsForm from "./AccountSettingsForm.svelte";
   import BrowserNotificationSetting from "./BrowserNotificationSetting.svelte";
+  import { api, readableAPIError } from "../../lib/api";
+  import { requestCurrentUser } from "../../lib/appearance";
+  import { isUploadedAvatarURL, prepareAvatarImage } from "../../lib/avatar-image";
   import type { User } from "../../lib/types";
 
   type Props = {
@@ -43,14 +47,67 @@
   const previewName = $derived(displayName.trim() || user.display_name || "Your name");
   const previewHandle = $derived(handle.trim().replace(/^@+/, "") || user.handle || "");
 
+  let photoInput = $state<HTMLInputElement | null>(null);
+  let uploadingPhoto = $state(false);
+  let photoStatus = $state("");
+  let photoStatusError = $state(false);
+  const lifetime = new AbortController();
+  const uploadedPhoto = $derived(isUploadedAvatarURL(avatarURL));
+
+  onDestroy(() => lifetime.abort());
+
+  // Each field follows the account only when the account's own value for it
+  // changes. A photo upload saves the photo alone, and must not throw away a
+  // name or handle the person has typed and not yet saved.
+  let synced: { displayName: string; handle: string; avatarURL: string } | null = null;
   $effect(() => {
-    displayName = user.display_name;
-    handle = user.handle ?? "";
-    avatarURL = user.avatar_url;
+    const next = {
+      displayName: user.display_name,
+      handle: user.handle ?? "",
+      avatarURL: user.avatar_url,
+    };
+    if (!synced || synced.displayName !== next.displayName) displayName = next.displayName;
+    if (!synced || synced.handle !== next.handle) handle = next.handle;
+    if (!synced || synced.avatarURL !== next.avatarURL) avatarURL = next.avatarURL;
+    synced = next;
   });
 
   function clearAvatar() {
     avatarURL = "";
+    photoStatus = "";
+  }
+
+  // A picked photo is scaled down here, stored, and saved as the avatar in
+  // one go: nobody expects a second button after choosing a picture.
+  async function uploadPhoto(file: File | undefined) {
+    if (!file || uploadingPhoto) return;
+    uploadingPhoto = true;
+    photoStatus = "";
+    photoStatusError = false;
+    try {
+      const body = new FormData();
+      body.append("file", await prepareAvatarImage(file), "avatar.jpg");
+      const stored = await api<{ avatar_url: string }>("/api/me/avatar", {
+        method: "POST",
+        body,
+        signal: lifetime.signal,
+      });
+      const data = await requestCurrentUser({
+        method: "PATCH",
+        body: JSON.stringify({ avatar_url: stored.avatar_url }),
+        signal: lifetime.signal,
+      });
+      lifetime.signal.throwIfAborted();
+      onUserUpdated(data.user);
+      photoStatus = "Photo updated";
+    } catch (error) {
+      if (lifetime.signal.aborted) return;
+      photoStatus = readableAPIError(error, "Could not upload that photo");
+      photoStatusError = true;
+    } finally {
+      uploadingPhoto = false;
+      if (photoInput) photoInput.value = "";
+    }
   }
 </script>
 
@@ -123,26 +180,54 @@
     <div class="settings-row2">
       <div class="settings-row2__desc">
         <label class="settings-row2__label" for="profile-avatar-url">Profile photo</label>
-        <p class="settings-row2__hint">Paste a public image URL. Your initials show when empty.</p>
+        <p class="settings-row2__hint">
+          Upload a picture, or paste a public image URL. Your initials show when empty.
+        </p>
       </div>
       <div class="settings-row2__control">
+        <div class="settings-photo-actions">
+          <input
+            bind:this={photoInput}
+            type="file"
+            accept="image/*"
+            hidden
+            aria-label="Profile photo file"
+            onchange={(event) => void uploadPhoto(event.currentTarget.files?.[0])}
+          />
+          <button
+            type="button"
+            class="settings-button"
+            disabled={uploadingPhoto}
+            onclick={() => photoInput?.click()}
+          >
+            {uploadingPhoto ? "Uploading..." : "Upload photo"}
+          </button>
+          {#if avatarURL}
+            <button
+              type="button"
+              class="settings-linklike"
+              onclick={clearAvatar}
+              aria-label="Remove avatar"
+            >
+              Remove
+            </button>
+          {/if}
+        </div>
         <input
           id="profile-avatar-url"
           class="settings-input"
-          bind:value={avatarURL}
+          value={uploadedPhoto ? "" : avatarURL}
+          oninput={(event) => {
+            avatarURL = event.currentTarget.value;
+          }}
           aria-label="Avatar URL"
-          placeholder="https://example.com/avatar.png"
+          placeholder={uploadedPhoto ? "Using your uploaded photo" : "https://example.com/avatar.png"}
           inputmode="url"
         />
-        {#if avatarURL}
-          <button
-            type="button"
-            class="settings-linklike"
-            onclick={clearAvatar}
-            aria-label="Remove avatar"
-          >
-            Remove
-          </button>
+        {#if photoStatus}
+          <p class="settings-status" class:is-error={photoStatusError} role="status">
+            {photoStatus}
+          </p>
         {/if}
       </div>
     </div>
@@ -227,3 +312,11 @@
   </div>
 
 </AccountSettingsForm>
+
+<style>
+  .settings-photo-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+</style>

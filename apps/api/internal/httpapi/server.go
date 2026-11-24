@@ -21,6 +21,7 @@ type Server struct {
 	store                 store.Store
 	hub                   *realtime.Hub
 	uploadStorage         uploadstore.Store
+	avatarDir             string
 	githubOAuth           GitHubOAuthConfig
 	openclawID            OpenClawIDConfig
 	access                *accessVerifier
@@ -87,8 +88,11 @@ const (
 )
 
 type Options struct {
-	UploadDir           string
-	UploadStorage       uploadstore.Store
+	UploadDir     string
+	UploadStorage uploadstore.Store
+	// AvatarDir is the local directory uploaded profile photos are kept in.
+	// Empty turns photo uploads off.
+	AvatarDir           string
 	GitHubOAuth         GitHubOAuthConfig
 	OpenClawID          OpenClawIDConfig
 	Access              AccessConfig
@@ -131,6 +135,7 @@ func New(st store.Store, hub *realtime.Hub, options Options) *Server {
 		store:                 st,
 		hub:                   hub,
 		uploadStorage:         uploadStorage,
+		avatarDir:             strings.TrimSpace(options.AvatarDir),
 		githubOAuth:           options.GitHubOAuth.withDefaults(),
 		openclawID:            options.OpenClawID.withDefaults(),
 		access:                newAccessVerifier(options.Access),
@@ -194,6 +199,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/home-link", s.homeLink)
 		r.Get("/me", s.me)
 		r.Patch("/me", s.updateMe)
+		r.Post("/me/avatar", s.uploadMyAvatar)
+		r.Get("/users/{user_id}/avatar", s.getUserAvatar)
 		r.Get("/me/bots", s.listMyBots)
 		r.Get("/me/push", s.getMyPush)
 		r.Put("/me/push/subscriptions", s.putMyPushSubscription)

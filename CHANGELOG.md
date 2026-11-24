@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Upload a profile photo from account settings: the app crops it square, shrinks it, and saves it as your avatar at once. Pasting a public image URL still works.
 - Send push notifications with high urgency, so Chrome for Android handles an alert at once instead of queueing it as a background job that a dozing phone delays.
 - Show the ClickClack keycaps in Android's status bar for a push notification, instead of a white square: the notification badge is now a transparent single-colour icon.
 - Record and send a voice note from the channel and direct-message composers: hold the new record button and let go to send, slide left to cancel, or tap it to record hands-free. Audio attachments now show their recorded length.

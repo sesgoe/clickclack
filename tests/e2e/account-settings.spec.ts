@@ -239,3 +239,61 @@ test("notification saves preserve profile changes from another tab", async ({ pa
     notification_settings: { pushover_enabled: false, pushover_user_key: key },
   });
 });
+
+test("an uploaded photo becomes the avatar and leaves unsaved fields alone", async ({ page }) => {
+  const profile = await openSettings(page, "profile");
+  await profile.getByLabel("Display name").fill("Unsaved name");
+
+  // A wide picture, so the upload has to crop as well as shrink.
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 600;
+    canvas.height = 300;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#c2410c";
+    context.fillRect(0, 0, 600, 300);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const photoInput = profile.getByLabel("Profile photo file");
+  await photoInput.setInputFiles({
+    name: "wide.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  await expect(profile.getByRole("status")).toHaveText("Photo updated");
+
+  const saved = (await (await page.request.get("/api/me")).json()).user;
+  expect(saved.avatar_url).toMatch(/^\/api\/users\/usr_[0-9a-z]+\/avatar\?v=[0-9a-f]{12}$/);
+  expect(saved.display_name).not.toBe("Unsaved name");
+  await expect(profile.getByLabel("Display name")).toHaveValue("Unsaved name");
+  await expect(profile.getByLabel("Avatar URL")).toHaveValue("");
+  await expect(profile.getByLabel("Avatar URL")).toHaveAttribute(
+    "placeholder",
+    "Using your uploaded photo",
+  );
+
+  const preview = profile.getByLabel("Profile preview").locator("img");
+  await expect(preview).toHaveAttribute("src", saved.avatar_url);
+  await expect
+    .poll(() => preview.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
+    .toEqual([256, 256]);
+  const photo = await page.request.get(saved.avatar_url);
+  expect(photo.headers()["content-type"]).toBe("image/jpeg");
+
+  await photoInput.setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("not a picture"),
+  });
+  await expect(profile.getByRole("status")).toHaveText(
+    "That file isn't a picture this browser can open.",
+  );
+  expect((await (await page.request.get("/api/me")).json()).user.avatar_url).toBe(saved.avatar_url);
+
+  await profile.getByRole("button", { name: "Remove avatar" }).click();
+  await profile.getByRole("button", { name: "Save profile" }).click();
+  await expect(profile).toBeHidden();
+  const cleared = (await (await page.request.get("/api/me")).json()).user;
+  expect(cleared.avatar_url).not.toBe(saved.avatar_url);
+  expect(cleared.display_name).toBe("Unsaved name");
+});
