@@ -34,10 +34,36 @@ PATCH /api/me
 client can update a profile field, notifications, or appearance independently.
 Handles must be unique when set and must be 2-32 characters using letters,
 numbers, `_`, or `-`. Avatar URLs can be
-blank or an `http`/`https` URL. An explicit URL takes precedence over Gravatar;
+blank, an `http`/`https` URL, or the path of an uploaded photo (below). An
+explicit URL takes precedence over Gravatar;
 clearing it restores the email-backed Gravatar fallback. Gravatar requests are
 served by `gravatar.com`, so clients loading those images contact that external
 service.
+
+### Uploaded photos
+
+```http
+POST /api/me/avatar          multipart/form-data, one part named "file"
+GET  /api/users/{user_id}/avatar?v={version}
+```
+
+`POST /api/me/avatar` stores a photo for the caller and returns
+`{ "avatar_url": "/api/users/{user_id}/avatar?v={version}" }`. It does not
+change the profile: send that value as `avatar_url` in `PATCH /api/me` to use
+it. The photo must be a PNG, JPEG, GIF, or WebP of at most 1 MB, judged by its
+bytes, not its name or declared type; SVG is refused. Bot tokens cannot upload.
+
+`GET` serves the photo to any signed-in user or bot. The version is the
+photo's content hash, so the response is cacheable for good and a new photo has
+a new URL.
+
+Photos are files in `avatars/` under the data directory, on local disk even
+when message uploads go to R2, so a deployment with more than one server needs
+that directory shared. They are not message uploads and do not count against
+the upload quota. An upload removes the caller's older photos, keeping the new
+one and the one their profile still points at. Clearing the avatar leaves the
+last photo on disk until the next upload. `clickclack backup` copies the
+database only: back up `avatars/` with it.
 
 Pushover notifications require `CLICKCLACK_PUSHOVER_API_TOKEN` on the server.
 Each user opts in from account settings with their own 30-character Pushover
@@ -49,7 +75,11 @@ except the author.
 
 The current user's profile control sits at the bottom of the channel sidebar.
 Click or right-click it to open account settings and edit display name, handle,
-avatar URL, conversation display preferences, and notification settings.
+profile photo, conversation display preferences, and notification settings.
+**Upload photo** takes any picture the browser can open, keeps its centered
+square, scales it to 256 pixels as a JPEG, and saves it as the avatar at once,
+without saving or discarding a name or handle that is being edited. A public
+image URL can be pasted instead and is saved with the rest of the profile.
 The account settings rail shows one Workspace group. When the account belongs
 to more than one workspace, a selector under the heading chooses which one the
 group's sections apply to; it opens on the workspace the user is standing in,

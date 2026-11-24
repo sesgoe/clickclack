@@ -44,6 +44,9 @@ func NormalizeAvatarURL(value string) (string, error) {
 	if len(avatarURL) > 500 {
 		return "", errors.New("avatar_url is too long")
 	}
+	if _, _, ok := ParseUploadedAvatarURL(avatarURL); ok {
+		return avatarURL, nil
+	}
 	parsed, err := url.Parse(avatarURL)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return "", errors.New("avatar_url must be an http or https URL")

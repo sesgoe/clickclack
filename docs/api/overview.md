@@ -38,7 +38,7 @@ The value is not stored on message rows or exported as a metrics label.
 |---------------|-----------|-----|
 | Auth          | `/api/auth/magic/{request,consume}`, `/api/auth/github/{start,callback}` | [auth](../features/auth.md) |
 | Deployment navigation | `/api/home-link` (public) | [configuration](../configuration.md#workspace-home-link) |
-| Profile       | `/api/me`, `/api/me/bots` | [profiles](../features/profiles.md) |
+| Profile       | `/api/me`, `/api/me/bots`, `POST /api/me/avatar`, `GET /api/users/{id}/avatar` | [profiles](../features/profiles.md) |
 | Push devices  | `GET /api/me/push`, `PUT` and `DELETE /api/me/push/subscriptions` | [push notifications](../features/push-notifications.md) |
 | Workspaces    | `/api/workspaces`, `/api/workspaces/{id}`, `/api/workspaces/{id}/members` | [workspaces](../features/workspaces.md) |
 | Moderation    | `/api/workspaces/{id}/moderation/members` | [moderation](../features/moderation.md) |
