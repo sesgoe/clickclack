@@ -13,6 +13,7 @@
   import { requestCurrentUser } from "./lib/appearance";
   import { readBrowserNotificationsEnabled, writeBrowserNotificationsEnabled } from "./lib/browserNotifications";
   import { desktop } from "./lib/desktop";
+  import { showUnreadCount } from "./lib/unread-indicator";
   import { healPushSubscription } from "./lib/webPush";
   import { takePushLanding } from "./lib/push-landing";
   import { probeMediaDimensions, type MediaProbe } from "./lib/media";
@@ -299,6 +300,11 @@
       directConversations.reduce((total, conversation) => total + (conversation.unread_count || 0), 0)
     : 0;
   $: desktop?.setUnreadCount(desktopUnreadCount);
+  // Messages that arrived in the open conversation while the page was hidden.
+  // They are read on arrival, so the unread counts above never include them,
+  // yet the person hasn't seen them. Cleared when the page is shown again.
+  let hiddenArrivals = 0;
+  $: if (!desktop) showUnreadCount(appReady ? desktopUnreadCount + hiddenArrivals : 0);
   $: activeUnreadBoundarySeq = activeUnreadCount > 0 ? activeUnreadState.last_read_seq || 0 : 0;
   $: activeUnreadBoundaryLoaded = activeUnreadCount > 0
     ? unreadBoundaryLoadedForKey(activeConversationKey, activeUnreadBoundarySeq, messageWindows)
@@ -3532,6 +3538,7 @@
     // A snapshot can count a live message before its row reaches the following view.
     if (seq > 0 && seq <= (state.last_seq || 0) && !(newToView && activeAtBottom)) return;
     const incomingSeq = seq > 0 ? seq : (state.last_seq || 0) + 1;
+    if (activeAtBottom && document.visibilityState === "hidden") hiddenArrivals += 1;
     const startsUnread = isActive && !activeAtBottom && (state.unread_count || 0) === 0;
     if (startsUnread) rememberUnreadMarkerFromEvent(key, state.last_read_seq || 0, event.created_at);
     const next = {
@@ -3924,6 +3931,7 @@
 </svelte:head>
 
 <svelte:window onkeydowncapture={handleWindowKeydown} onpointerdowncapture={rememberTypeToFocusPointer} />
+<svelte:document onvisibilitychange={() => { if (document.visibilityState === "visible") hiddenArrivals = 0; }} />
 
 {#if authRequired}
   <SignIn />

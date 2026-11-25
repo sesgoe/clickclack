@@ -38,6 +38,7 @@ interface WorkerClients {
 
 interface WorkerScope {
   readonly clients: WorkerClients;
+  readonly navigator: { setAppBadge?: (count?: number) => Promise<void> };
   readonly registration: ServiceWorkerRegistration;
   skipWaiting(): Promise<void>;
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEvent) => void): void;
@@ -109,6 +110,18 @@ async function showPushNotification(payload: PushPayload): Promise<void> {
     badge: "/badge-96.png",
     data: { url },
   });
+  if (authorized) await markAppIcon();
+}
+
+// With no app window open, nothing else knows a message came, so the worker
+// marks the installed app's icon. It can't count unread messages, so the mark
+// is a plain dot; the app sets the real count, or clears it, once it opens. An
+// open window counts for itself and keeps its own badge.
+async function markAppIcon(): Promise<void> {
+  if (!worker.navigator.setAppBadge) return;
+  const clients = await worker.clients.matchAll({ type: "window", includeUncontrolled: true });
+  if (clients.some((client) => new URL(client.url).pathname.startsWith("/app"))) return;
+  await worker.navigator.setAppBadge().catch(() => {});
 }
 
 worker.addEventListener("notificationclick", (event) => {
