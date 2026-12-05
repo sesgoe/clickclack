@@ -2400,6 +2400,19 @@
     }
   }
 
+  async function sendQuickReply(body: string) {
+    const trimmed = body.trim();
+    if (!trimmed) return;
+    const blocked = sendBlockedNotice();
+    if (blocked) {
+      composerNotice = blocked;
+      throw new Error(blocked.text);
+    }
+    composerNotice = null;
+    const draft = draftForActiveConversation(trimmed);
+    await dispatchDraft(draft);
+  }
+
   async function dispatchRegisteredCommand(
     channelID: string,
     command: string,
@@ -4123,6 +4136,7 @@
         markActiveViewRead({ all: true, seq: readThroughSeq });
       }}
       onRetry={retryFailedMessage}
+      onQuickReply={sendQuickReply}
       onDiscard={discardFailedMessage}
       onDeleteMessage={requestMessageDelete}
       {editController}

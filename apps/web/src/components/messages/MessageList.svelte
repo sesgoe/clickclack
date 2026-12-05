@@ -24,6 +24,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
+  import { collectApprovalResolutions } from "../../lib/approvals";
   import { groupMessages, type MessageGroup as Group } from "../../lib/chat/messages";
   import { channelDisplayTitle } from "../../lib/chat/channels";
   import { dmTitle } from "../../lib/chat/people";
@@ -90,6 +91,7 @@
     onMessageEdited?: (message: MessageEdit) => void;
     topics?: Topic[];
     onSelectTopic?: (topicID: string) => void;
+    onQuickReply?: (body: string) => Promise<void>;
   };
 
   let {
@@ -143,7 +145,10 @@
     onMessageEdited,
     topics = [],
     onSelectTopic = () => {},
+    onQuickReply,
   }: Props = $props();
+
+  let approvalResolutions = $derived(collectApprovalResolutions(messages));
 
   // Sub-pixel tolerance — matches virtua's official chat example (FIXME comment
   // in their source notes devicePixelRatio rounding can prevent reaching exactly 0).
@@ -886,6 +891,8 @@
               {pinnedMessageIDs}
               {onTogglePin}
               {onCopyLink}
+              {approvalResolutions}
+              {onQuickReply}
             />
           {/if}
         {/snippet}

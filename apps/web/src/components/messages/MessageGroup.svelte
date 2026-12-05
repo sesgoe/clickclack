@@ -2,6 +2,7 @@
   import Avatar from "../avatar/Avatar.svelte";
   import { handleLabel } from "../../lib/chat/people";
   import { time } from "../../lib/format";
+  import type { ApprovalResolution } from "../../lib/approvals";
   import type { Message, Topic, Upload, User } from "../../lib/types";
   import type { MessageGroup as MessageGroupType } from "../../lib/chat/messages";
   import type { MessageEdit, MessageEditController } from "../../lib/messageEditing.svelte";
@@ -37,6 +38,8 @@
     onMessageEdited?: (message: MessageEdit) => void;
     topics?: Topic[];
     onSelectTopic?: (topicID: string) => void;
+    approvalResolutions?: ReadonlyMap<string, ApprovalResolution>;
+    onQuickReply?: (body: string) => Promise<void>;
   };
 
   let {
@@ -68,6 +71,8 @@
     onMessageEdited,
     topics = [],
     onSelectTopic = () => {},
+    approvalResolutions,
+    onQuickReply,
   }: Props = $props();
 
   const author = $derived(group.messages[0]?.author);
@@ -138,6 +143,8 @@
         pinned={pinnedMessageIDs.has(message.id)}
         {onTogglePin}
         {onCopyLink}
+        {approvalResolutions}
+        {onQuickReply}
       />
     {/each}
   </div>
