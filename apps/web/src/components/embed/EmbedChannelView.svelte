@@ -12,6 +12,8 @@
   import { APIError, api, apiResourceURL, readableAPIError } from "../../lib/api";
   import { requestCurrentUser } from "../../lib/appearance";
   import { ARCHIVED_CHANNEL_NOTICE, channelDisplayTitle } from "../../lib/chat/channels";
+  import { shouldComposerEnterSend } from "../../lib/composer-enter";
+  import { pointerMode } from "../../lib/pointer-mode.svelte";
   import { newNonce } from "../../lib/chat/messages";
   import { MessageRequests } from "../../lib/chat/messageRequests";
   import { listAllWorkspaceMembers, memberLoadErrorMessage } from "../../lib/workspace-members";
@@ -472,7 +474,7 @@
       replyTarget = null;
       return;
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (shouldComposerEnterSend(event, pointerMode.mouse)) {
       event.preventDefault();
       void sendMessage();
     }

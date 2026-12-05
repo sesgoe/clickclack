@@ -2,6 +2,8 @@
   import { tick } from "svelte";
   import { autoGrow } from "../../lib/actions/autogrow";
   import { avatarInitial, handleLabel } from "../../lib/chat/people";
+  import { isTouchNewlineMode } from "../../lib/composer-enter";
+  import { pointerMode } from "../../lib/pointer-mode.svelte";
   import { formatBytes, isImageUpload, uploadURL } from "../../lib/uploads";
   import { gifLibrary } from "../../lib/gifs";
   import type { Message, SlashCommand, Upload, User, WorkspaceBotCommand } from "../../lib/types";
@@ -375,6 +377,7 @@
         value={value}
         use:autoGrow={value}
         rows="1"
+        enterkeyhint={isTouchNewlineMode(pointerMode.mouse) ? "enter" : "send"}
         {placeholder}
         aria-label={ariaLabel}
         {disabled}
