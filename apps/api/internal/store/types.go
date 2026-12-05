@@ -912,6 +912,7 @@ type CreateChannelInput struct {
 	DisplayTitle    string
 	Kind            string
 	UserID          string
+	MemberIDs       []string
 	ExternalManaged bool
 	ExternalRef     string
 	ExternalURL     string
@@ -1334,6 +1335,9 @@ type Store interface {
 	GetChannel(ctx context.Context, channelID, userID string) (Channel, error)
 	CreateChannel(ctx context.Context, input CreateChannelInput) (Channel, Event, error)
 	UpdateChannel(ctx context.Context, input UpdateChannelInput) (Channel, Event, error)
+	ListChannelMembers(ctx context.Context, channelID, requesterID string) ([]User, error)
+	AddChannelMember(ctx context.Context, channelID, actorUserID, targetUserID string) (Event, error)
+	RemoveChannelMember(ctx context.Context, channelID, actorUserID, targetUserID string) error
 	ListTopics(ctx context.Context, workspaceID, requesterID string) ([]Topic, error)
 	CreateTopic(ctx context.Context, input CreateTopicInput) (Topic, error)
 	ListMessages(ctx context.Context, channelID, userID string, page MessagePageRequest) (MessagePage, error)

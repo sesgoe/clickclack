@@ -181,6 +181,9 @@ func postgresSearchScope(ctx context.Context, tx *sql.Tx, req store.SearchPageRe
 		if role == store.WorkspaceRoleGuest && channelName != store.GuestChannelName {
 			return "", nil, store.ErrModerationRestricted
 		}
+		if err := requirePrivateChannelAccessTx(ctx, tx, req.WorkspaceID, req.ChannelID, req.UserID); err != nil {
+			return "", nil, err
+		}
 		return fmt.Sprintf("AND m.channel_id = $%d AND m.direct_conversation_id IS NULL", firstPlaceholder), []any{req.ChannelID}, nil
 	case req.DirectConversationID != "":
 		var workspaceID string
@@ -208,7 +211,12 @@ func postgresSearchScope(ctx context.Context, tx *sql.Tx, req store.SearchPageRe
 			}
 			return fmt.Sprintf("AND m.direct_conversation_id IS NULL AND m.channel_id = $%d", firstPlaceholder), []any{guestChannelID}, nil
 		}
-		return "AND m.direct_conversation_id IS NULL AND m.channel_id IS NOT NULL", nil, nil
+		return fmt.Sprintf(`AND m.direct_conversation_id IS NULL AND m.channel_id IS NOT NULL
+			AND (
+				EXISTS (SELECT 1 FROM channels sc WHERE sc.id = m.channel_id AND sc.kind <> 'private')
+				OR EXISTS (SELECT 1 FROM users su WHERE su.id = $%d AND su.kind = 'bot')
+				OR EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = m.channel_id AND cm.user_id = $%d)
+			)`, firstPlaceholder, firstPlaceholder+1), []any{req.UserID, req.UserID}, nil
 	}
 }
 

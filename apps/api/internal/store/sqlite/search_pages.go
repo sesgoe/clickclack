@@ -176,6 +176,9 @@ func sqliteSearchScope(ctx context.Context, tx *sql.Tx, req store.SearchPageRequ
 		if role == store.WorkspaceRoleGuest && channelName != store.GuestChannelName {
 			return "", nil, store.ErrModerationRestricted
 		}
+		if err := requirePrivateChannelAccessTx(ctx, tx, req.WorkspaceID, req.ChannelID, req.UserID); err != nil {
+			return "", nil, err
+		}
 		return "AND m.channel_id = ? AND m.direct_conversation_id IS NULL", []any{req.ChannelID}, nil
 	case req.DirectConversationID != "":
 		var workspaceID string
@@ -203,7 +206,12 @@ func sqliteSearchScope(ctx context.Context, tx *sql.Tx, req store.SearchPageRequ
 			}
 			return "AND m.direct_conversation_id IS NULL AND m.channel_id = ?", []any{guestChannelID}, nil
 		}
-		return "AND m.direct_conversation_id IS NULL AND m.channel_id IS NOT NULL", nil, nil
+		return `AND m.direct_conversation_id IS NULL AND m.channel_id IS NOT NULL
+			AND (
+				EXISTS (SELECT 1 FROM channels sc WHERE sc.id = m.channel_id AND sc.kind <> 'private')
+				OR EXISTS (SELECT 1 FROM users su WHERE su.id = ? AND su.kind = 'bot')
+				OR EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = m.channel_id AND cm.user_id = ?)
+			)`, []any{req.UserID, req.UserID}, nil
 	}
 }
 

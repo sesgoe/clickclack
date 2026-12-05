@@ -530,6 +530,9 @@ func (s *Store) CreateChannel(ctx context.Context, input store.CreateChannelInpu
 	if ch.Kind == "" {
 		ch.Kind = "public"
 	}
+	if ch.Kind != "public" && ch.Kind != "private" {
+		return store.Channel{}, store.Event{}, errors.New("channel kind must be public or private")
+	}
 	inserted := false
 	for range routeIDInsertAttempts {
 		routeID, err := store.NewRouteID('C')
@@ -561,7 +564,17 @@ func (s *Store) CreateChannel(ctx context.Context, input store.CreateChannelInpu
 	if !inserted {
 		return store.Channel{}, store.Event{}, errors.New("could not create channel route_id after collision retries")
 	}
-	event, err := insertEvent(ctx, tx, ch.WorkspaceID, ch.ID, "channel.created", nil, map[string]string{"channel_id": ch.ID})
+	var recipients []string
+	if ch.Kind == "private" {
+		if err := seedPrivateChannelMembersTx(ctx, tx, ch.WorkspaceID, ch.ID, input.UserID, input.MemberIDs); err != nil {
+			return store.Channel{}, store.Event{}, err
+		}
+		recipients, err = privateChannelRecipientUserIDsTx(ctx, tx, ch.WorkspaceID, ch.ID)
+		if err != nil {
+			return store.Channel{}, store.Event{}, err
+		}
+	}
+	event, err := insertEventWithRecipients(ctx, tx, ch.WorkspaceID, ch.ID, "channel.created", nil, map[string]string{"channel_id": ch.ID}, recipients)
 	if err != nil {
 		return store.Channel{}, store.Event{}, err
 	}

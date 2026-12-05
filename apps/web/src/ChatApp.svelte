@@ -148,6 +148,7 @@
   let messageBody = "";
   let workspaceName = "";
   let channelName = "";
+  let channelKind: "public" | "private" = "public";
   let directMemberID = "";
   let createPending: "workspace" | "channel" | "direct" | null = null;
   let workspaceCreateError = "";
@@ -268,6 +269,7 @@
     : undefined;
   $: selectedChannel = channels.find((channel) => channel.id === selectedChannelID);
   $: canManageSelectedChannel = Boolean(selectedChannel) && canAdministerChannels(selectedWorkspace?.role);
+  $: canOpenSelectedChannelSettings = canManageSelectedChannel || selectedChannel?.kind === "private";
   $: eligibleTopics = topicsForChannel(topics, selectedChannelID);
   $: activeTopic = eligibleTopics.find((topic) => topic.id === activeTopicFilterID);
   $: void loadChannelNotifPreference(selectedChannelID, selectedDirectID);
@@ -550,9 +552,10 @@
   }
 
   function openChannelSettings() {
-    if (!canManageSelectedChannel) return;
+    if (!canOpenSelectedChannelSettings) return;
     channelSettingsError = "";
     channelSettingsOpen = true;
+    if (selectedChannel?.kind === "private") void loadWorkspaceMembers();
   }
 
   async function setSelectedChannelArchived(archived: boolean) {
@@ -998,6 +1001,7 @@
 
   function openCreateChannel() {
     resetCreateActions();
+    channelKind = "public";
     showCreateChannel = true;
   }
 
@@ -1223,13 +1227,14 @@
     try {
       const data = await api<{ channel: Channel }>(`/api/workspaces/${workspaceID}/channels`, {
         method: "POST",
-        body: JSON.stringify({ name: channelName, kind: "public" })
+        body: JSON.stringify({ name: channelName, kind: channelKind })
       });
       if (workspaceID === selectedWorkspaceID && !channels.some((channel) => channel.id === data.channel.id)) {
         channels = [...channels, data.channel];
       }
       if (!isCurrent()) return;
       channelName = "";
+      channelKind = "public";
       showCreateChannel = false;
       await navigateToApp(workspaceID, data.channel.id);
     } catch (error) {
@@ -3973,7 +3978,7 @@
           : undefined}
       externalURL={selectedDirect ? undefined : selectedChannel?.external_url}
       pinsAvailable={Boolean(selectedChannel)}
-      channelSettingsAvailable={canManageSelectedChannel}
+      channelSettingsAvailable={canOpenSelectedChannelSettings}
       {connected}
       platform={desktop.platform}
       {searchQuery}
@@ -4072,7 +4077,7 @@
         pinnedOpen={pinnedPanelOpen}
         {channelNotifPreference}
         {channelNotifSaving}
-        channelSettingsAvailable={canManageSelectedChannel}
+        channelSettingsAvailable={canOpenSelectedChannelSettings}
         onSearchQuery={(value) => (searchQuery = value)}
         onSearch={() => void searchMessages()}
         onResetSearch={resetSearch}
@@ -4385,6 +4390,8 @@
     channel={selectedChannel}
     saving={channelSettingsSaving}
     error={channelSettingsError}
+    canArchive={canManageSelectedChannel}
+    workspacePeople={mentionPeople}
     onClose={closeModal}
     onArchivedChange={(archived) => void setSelectedChannelArchived(archived)}
   />
@@ -4392,9 +4399,11 @@
 {#if showCreateChannel}
   <CreateChannelModal
     {channelName}
+    {channelKind}
     pending={createPending === "channel"}
     error={channelCreateError}
     onChannelName={(value) => (channelName = value)}
+    onChannelKind={(value) => (channelKind = value)}
     onClose={closeModal}
     onCreate={() => void createChannel()}
   />

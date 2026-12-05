@@ -449,16 +449,20 @@ func uploadVisibleToUserTx(ctx context.Context, q uploadVisibilityQueryer, uploa
 		FROM message_attachments ma
 		JOIN messages m ON m.id = ma.message_id
 		JOIN workspace_members wm ON wm.workspace_id = m.workspace_id AND wm.user_id = $1
+		JOIN users u ON u.id = wm.user_id
 		LEFT JOIN channels c ON c.id = m.channel_id AND c.workspace_id = m.workspace_id
-		LEFT JOIN direct_conversation_members dcm ON dcm.conversation_id = m.direct_conversation_id AND dcm.user_id = $2
-		WHERE ma.upload_id = $3
+		LEFT JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = $2
+		LEFT JOIN direct_conversation_members dcm ON dcm.conversation_id = m.direct_conversation_id AND dcm.user_id = $3
+		WHERE ma.upload_id = $4
 		  AND m.deleted_at IS NULL
 		  AND (
-		    (m.channel_id IS NOT NULL AND (wm.role <> $4 OR c.name = 'guest'))
-		    OR (m.direct_conversation_id IS NOT NULL AND wm.role <> $5 AND dcm.user_id IS NOT NULL)
+		    (m.channel_id IS NOT NULL
+		      AND (wm.role <> $5 OR c.name = 'guest')
+		      AND (c.kind <> 'private' OR u.kind = 'bot' OR cm.user_id IS NOT NULL))
+		    OR (m.direct_conversation_id IS NOT NULL AND wm.role <> $6 AND dcm.user_id IS NOT NULL)
 		  )
 		LIMIT 1`,
-		userID, userID, uploadID, store.WorkspaceRoleGuest, store.WorkspaceRoleGuest,
+		userID, userID, userID, uploadID, store.WorkspaceRoleGuest, store.WorkspaceRoleGuest,
 	).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil

@@ -284,6 +284,11 @@ func (s *Store) UpdateChannel(ctx context.Context, input store.UpdateChannelInpu
 	}); err != nil {
 		return store.Channel{}, store.Event{}, err
 	}
+	if kind == "private" {
+		if err := seedPrivateChannelMembersTx(ctx, tx, ch.WorkspaceID, ch.ID, input.UserID, nil); err != nil {
+			return store.Channel{}, store.Event{}, err
+		}
+	}
 	event, err := insertEvent(ctx, tx, ch.WorkspaceID, ch.ID, "channel.updated", nil, map[string]any{"channel_id": ch.ID, "archived": archivedValue != nil})
 	if err != nil {
 		return store.Channel{}, store.Event{}, err

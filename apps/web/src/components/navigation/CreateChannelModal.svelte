@@ -1,14 +1,27 @@
 <script lang="ts">
+  type ChannelVisibility = "public" | "private";
+
   type Props = {
     channelName: string;
+    channelKind?: ChannelVisibility;
     pending: boolean;
     error: string;
     onChannelName: (value: string) => void;
+    onChannelKind?: (value: ChannelVisibility) => void;
     onClose: () => void;
     onCreate: () => void;
   };
 
-  let { channelName, pending, error, onChannelName, onClose, onCreate }: Props = $props();
+  let {
+    channelName,
+    channelKind = "public",
+    pending,
+    error,
+    onChannelName,
+    onChannelKind,
+    onClose,
+    onCreate,
+  }: Props = $props();
 </script>
 
 <div class="modal-scrim" role="presentation">
@@ -39,6 +52,33 @@
           oninput={(event) => onChannelName(event.currentTarget.value)}
         />
       </label>
+      {#if onChannelKind}
+        <fieldset class="field channel-visibility-group" disabled={pending}>
+          <legend>Visibility</legend>
+          <div class="channel-visibility-options">
+            <button
+              type="button"
+              class="visibility-option"
+              class:selected={channelKind === "public"}
+              aria-pressed={channelKind === "public"}
+              onclick={() => onChannelKind("public")}
+            >
+              <strong># Public</strong>
+              <span>Everyone in the workspace</span>
+            </button>
+            <button
+              type="button"
+              class="visibility-option"
+              class:selected={channelKind === "private"}
+              aria-pressed={channelKind === "private"}
+              onclick={() => onChannelKind("private")}
+            >
+              <strong>🔒 Private</strong>
+              <span>Only you &amp; bots (invite others anytime)</span>
+            </button>
+          </div>
+        </fieldset>
+      {/if}
       {#if error}<p class="profile-status error" role="alert">{error}</p>{/if}
       <div class="profile-actions">
         <button type="button" class="ghost-action" onclick={onClose}>Cancel</button>

@@ -82,7 +82,7 @@ func requireGuestChannelAccessTx(ctx context.Context, tx *sql.Tx, workspaceID, c
 		return err
 	}
 	if role != store.WorkspaceRoleGuest {
-		return nil
+		return requirePrivateChannelAccessTx(ctx, tx, workspaceID, channelID, userID)
 	}
 	name, err := storedb.New(tx).ChannelNameForAccess(ctx, storedb.ChannelNameForAccessParams{ID: channelID, WorkspaceID: workspaceID})
 	if err != nil {
@@ -91,7 +91,7 @@ func requireGuestChannelAccessTx(ctx context.Context, tx *sql.Tx, workspaceID, c
 	if name != "guest" {
 		return store.ErrModerationRestricted
 	}
-	return nil
+	return requirePrivateChannelAccessTx(ctx, tx, workspaceID, channelID, userID)
 }
 
 func (s *Store) requireGuestChannelAccess(ctx context.Context, workspaceID, channelID, userID string) error {
