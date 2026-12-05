@@ -34,6 +34,8 @@
   import { MessageRequests, type AuthorUpdate } from "./lib/chat/messageRequests";
   import { mergeMessageUpdate, type MessageUpdate } from "./lib/chat/messageUpdates";
   import { ARCHIVED_CHANNEL_NOTICE, channelDisplayTitle } from "./lib/chat/channels";
+  import { shouldComposerEnterSend } from "./lib/composer-enter";
+  import { pointerMode } from "./lib/pointer-mode.svelte";
   import { redirectTypingToComposer, rememberTypeToFocusPointer } from "./lib/chat/typeToFocus";
   import {
     MessageEditController,
@@ -3672,14 +3674,14 @@
   }
 
   function handleComposerKey(event: KeyboardEvent) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (shouldComposerEnterSend(event, pointerMode.mouse)) {
       event.preventDefault();
       void sendMessage();
     }
   }
 
   function handleReplyKey(event: KeyboardEvent) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (shouldComposerEnterSend(event, pointerMode.mouse)) {
       event.preventDefault();
       void sendReply();
     }
@@ -3974,7 +3976,7 @@
       channelTitle={selectedDirect
         ? `@${dmTitle(selectedDirect, user?.id)}`
         : selectedChannel
-          ? `#${channelDisplayTitle(selectedChannel)}`
+          ? `${selectedChannel.kind === "private" ? "🔒 " : "#"}${channelDisplayTitle(selectedChannel)}`
           : undefined}
       externalURL={selectedDirect ? undefined : selectedChannel?.external_url}
       pinsAvailable={Boolean(selectedChannel)}
@@ -4206,7 +4208,7 @@
 
     <ChatComposer
       value={messageBody}
-      placeholder={selectedDirect && !selectedDirectWritable ? "No active recipient" : selectedChannelArchived ? ARCHIVED_CHANNEL_NOTICE : selectedDirect ? `Message ${dmTitle(selectedDirect, user?.id)}` : selectedChannel ? `Message #${channelDisplayTitle(selectedChannel)}` : "Pick a channel to start"}
+      placeholder={selectedDirect && !selectedDirectWritable ? "No active recipient" : selectedChannelArchived ? ARCHIVED_CHANNEL_NOTICE : selectedDirect ? `Message ${dmTitle(selectedDirect, user?.id)}` : selectedChannel ? `Message ${selectedChannel.kind === "private" ? "🔒 " : "#"}${channelDisplayTitle(selectedChannel)}` : "Pick a channel to start"}
       ariaLabel="Message body"
       submitLabel="Send"
       disabled={(!!selectedDirect && !selectedDirectWritable) || selectedChannelArchived}

@@ -8,6 +8,8 @@
   import { APIError, api, apiResourceURL, readableAPIError } from "../../lib/api";
   import { requestCurrentUser } from "../../lib/appearance";
   import { ARCHIVED_CHANNEL_NOTICE, channelDisplayTitle } from "../../lib/chat/channels";
+  import { shouldComposerEnterSend } from "../../lib/composer-enter";
+  import { pointerMode } from "../../lib/pointer-mode.svelte";
   import { dmTitle } from "../../lib/chat/people";
   import { listAllWorkspaceMembers, memberLoadErrorMessage } from "../../lib/workspace-members";
   import {
@@ -306,7 +308,7 @@
       thread.setQuote(null);
       return;
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (shouldComposerEnterSend(event, pointerMode.mouse)) {
       event.preventDefault();
       void sendReply();
     }
