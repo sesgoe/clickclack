@@ -20,6 +20,8 @@
   import QuoteBlock from "./QuoteBlock.svelte";
   import PreambleBlock from "./PreambleBlock.svelte";
   import FollowupActions from "./FollowupActions.svelte";
+  import { parseApprovalPrompt, type ApprovalResolution } from "../../lib/approvals";
+  import ApprovalActions from "./ApprovalActions.svelte";
   import TopicBadge from "./TopicBadge.svelte";
 
   type Props = {
@@ -54,6 +56,8 @@
     pinned?: boolean;
     onTogglePin?: (message: Message, pinned: boolean) => Promise<void>;
     onCopyLink?: (message: Message) => Promise<string>;
+    approvalResolutions?: ReadonlyMap<string, ApprovalResolution>;
+    onQuickReply?: (body: string) => Promise<void>;
   };
 
   let {
@@ -88,7 +92,15 @@
     pinned = false,
     onTogglePin,
     onCopyLink,
+    approvalResolutions,
+    onQuickReply,
   }: Props = $props();
+
+  let approvalPrompt = $derived(
+    message.author?.kind === "bot" && !message.deleted_at
+      ? parseApprovalPrompt(message.body, message.created_at)
+      : null,
+  );
 
   let editSession = $derived(editController?.session(editScope));
   let editing = $derived(
@@ -684,6 +696,14 @@
     >{@html markdown(message.body)}</div>
     {#if message.edited_at}
       <span class="message-edit__indicator" title="Edited {time(message.edited_at)}">(edited)</span>
+    {/if}
+    {#if approvalPrompt && onQuickReply && !isPending && !isFailed}
+      <ApprovalActions
+        prompt={approvalPrompt}
+        resolution={approvalResolutions?.get(approvalPrompt.id)}
+        disabled={reactionsDisabled}
+        onRespond={onQuickReply}
+      />
     {/if}
     {#if !isPending && !isFailed}
       <ReactionsBar
