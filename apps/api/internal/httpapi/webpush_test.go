@@ -1114,6 +1114,33 @@ func TestWebPushBodyAndRouteDescribeTheMessage(t *testing.T) {
 	}
 }
 
+// TestWebPushReadNamesTheConversationsReadMarker covers the payload behind a
+// notification's "Mark as read" action: the conversation's read call and the
+// message's sequence, and nothing for a thread reply, which has no sequence of
+// its own in the conversation.
+func TestWebPushReadNamesTheConversationsReadMarker(t *testing.T) {
+	t.Parallel()
+	seq := int64(42)
+	parent := "msg_root"
+	cases := []struct {
+		name    string
+		message store.Message
+		path    string
+		seq     int64
+	}{
+		{"channel", store.Message{ChannelID: "chn_1", ChannelSeq: &seq}, "/api/channels/chn_1/read", 42},
+		{"direct", store.Message{DirectConversationID: "dm_1", ChannelSeq: &seq}, "/api/dms/dm_1/read", 42},
+		{"thread reply", store.Message{ChannelID: "chn_1", ParentMessageID: &parent, ThreadRootID: parent, ChannelSeq: &seq}, "", 0},
+		{"no sequence", store.Message{ChannelID: "chn_1"}, "", 0},
+	}
+	for _, tc := range cases {
+		path, got := webPushRead(tc.message)
+		if path != tc.path || got != tc.seq {
+			t.Fatalf("%s: read is (%q, %d), want (%q, %d)", tc.name, path, got, tc.path, tc.seq)
+		}
+	}
+}
+
 // TestWebPushNotifierRevalidatesBeforeSending covers every reason a queued push
 // is refused at send time. None of them may reach the push service, and each
 // names its reason in one log line.

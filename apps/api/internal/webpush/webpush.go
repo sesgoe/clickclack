@@ -57,6 +57,10 @@ type Message struct {
 	Body   string `json:"body"`
 	Tag    string `json:"tag"`
 	URL    string `json:"url"`
+	// ReadPath and ReadSeq let the notification's "Mark as read" action post
+	// {"seq": ReadSeq} to ReadPath; both are empty when there is no such action.
+	ReadPath string `json:"read_path,omitempty"`
+	ReadSeq  int64  `json:"read_seq,omitempty"`
 }
 
 // Sender holds the application server identity shared by every push.
