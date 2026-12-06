@@ -343,7 +343,8 @@ CREATE TABLE direct_reads (
 CREATE TABLE user_notification_settings (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   pushover_enabled INTEGER NOT NULL DEFAULT 0,
-  pushover_user_key TEXT NOT NULL DEFAULT ''
+  pushover_user_key TEXT NOT NULL DEFAULT '',
+  default_channel_preference TEXT NOT NULL DEFAULT 'all' CHECK (default_channel_preference IN ('all', 'mentions', 'muted'))
 );
 
 CREATE TABLE user_appearance_preferences (

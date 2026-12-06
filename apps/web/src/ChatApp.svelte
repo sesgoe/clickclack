@@ -1270,7 +1270,7 @@
       channelNotifPreference = data.preference;
     } catch {
       if (serial === channelNotifLoadSerial && channelID === selectedChannelID && !selectedDirectID) {
-        const fallback = lastKnownChannelNotifPreference(channelID) || "all";
+        const fallback = lastKnownChannelNotifPreference(channelID) || defaultChannelNotifPreference();
         rememberChannelNotifPreference(channelID, fallback);
         channelNotifPreference = fallback;
       }
@@ -2018,9 +2018,13 @@
       }
       return data.preference;
     } catch {
-      // Preserve a last-known restrictive choice; otherwise retain the historical all default.
-      return lastKnownChannelNotifPreference(channelID) || "all";
+      // Preserve a last-known choice; otherwise fall back to the account's default for unset rooms.
+      return lastKnownChannelNotifPreference(channelID) || defaultChannelNotifPreference();
     }
+  }
+
+  function defaultChannelNotifPreference(): ChannelNotificationPreference {
+    return user?.notification_settings?.default_channel_preference || "all";
   }
 
   function channelNotifStorageKey(channelID: string): string {

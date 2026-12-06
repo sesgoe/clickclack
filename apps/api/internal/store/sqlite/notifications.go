@@ -41,7 +41,7 @@ func (s *Store) hydrateUserNotificationSettings(ctx context.Context, user store.
 func (s *Store) getNotificationSettings(ctx context.Context, userID string) (store.NotificationSettings, error) {
 	row, err := s.q.GetNotificationSettings(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return store.NotificationSettings{}, nil
+		return store.NotificationSettings{DefaultChannelPreference: store.ChannelNotifyAll}, nil
 	}
 	if err != nil {
 		return store.NotificationSettings{}, err
@@ -75,10 +75,44 @@ func (s *Store) GetChannelNotificationPreference(ctx context.Context, channelID,
 		ChannelID: channelID,
 		UserID:    userID,
 	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return store.ChannelNotifyAll, nil
-	}
 	return preference, err
+}
+
+// SetDefaultChannelNotificationPreference stores the preference that applies
+// to every channel the user has no explicit setting for, leaving the user's
+// Pushover settings as they are.
+func (s *Store) SetDefaultChannelNotificationPreference(ctx context.Context, userID, preference string) error {
+	return setDefaultChannelNotificationPreference(ctx, s.q, userID, preference)
+}
+
+func setDefaultChannelNotificationPreference(ctx context.Context, queries *storedb.Queries, userID, preference string) error {
+	normalized, err := normalizeChannelNotificationPreference(preference)
+	if err != nil {
+		return err
+	}
+	return queries.UpsertDefaultChannelNotificationPreference(ctx, storedb.UpsertDefaultChannelNotificationPreferenceParams{
+		UserID:                   userID,
+		DefaultChannelPreference: normalized,
+	})
+}
+
+// ListChannelNotificationSettings returns the user's explicit per-channel
+// preferences; channels without a row follow the user's default.
+func (s *Store) ListChannelNotificationSettings(ctx context.Context, userID string) ([]store.ChannelNotificationSetting, error) {
+	rows, err := s.q.ListChannelNotificationSettingsForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.ChannelNotificationSetting, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, store.ChannelNotificationSetting{
+			ChannelID:   row.ChannelID,
+			ChannelName: row.ChannelName,
+			Preference:  row.Preference,
+			UpdatedAt:   row.UpdatedAt,
+		})
+	}
+	return out, nil
 }
 
 func normalizeChannelNotificationPreference(preference string) (string, error) {

@@ -31,7 +31,8 @@ WHERE id = sqlc.arg(id)
 -- name: GetSessionUser :one
 SELECT u.id, u.kind, u.owner_user_id, u.display_name, u.handle, u.avatar_url, u.created_at, s.expires_at AS session_expires_at,
        COALESCE(uns.pushover_enabled, 0) AS pushover_enabled,
-       COALESCE(uns.pushover_user_key, '') AS pushover_user_key
+       COALESCE(uns.pushover_user_key, '') AS pushover_user_key,
+       CAST(COALESCE(uns.default_channel_preference, 'all') AS TEXT) AS default_channel_preference
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 LEFT JOIN user_notification_settings uns ON uns.user_id = u.id
@@ -239,9 +240,15 @@ ON CONFLICT(user_id) DO UPDATE SET
   pushover_user_key = excluded.pushover_user_key;
 
 -- name: GetNotificationSettings :one
-SELECT pushover_enabled, pushover_user_key
+SELECT pushover_enabled, pushover_user_key, default_channel_preference
 FROM user_notification_settings
 WHERE user_id = sqlc.arg(user_id);
+
+-- name: UpsertDefaultChannelNotificationPreference :exec
+INSERT INTO user_notification_settings (user_id, default_channel_preference)
+VALUES (sqlc.arg(user_id), sqlc.arg(default_channel_preference))
+ON CONFLICT(user_id) DO UPDATE SET
+  default_channel_preference = excluded.default_channel_preference;
 
 -- name: GetAppearancePreferences :one
 SELECT color_mode, board_theme, message_layout, density
@@ -300,10 +307,19 @@ ON CONFLICT(channel_id, user_id) DO UPDATE SET
   updated_at = excluded.updated_at;
 
 -- name: GetChannelNotificationPreference :one
-SELECT preference
-FROM channel_notification_settings
-WHERE channel_id = sqlc.arg(channel_id)
-  AND user_id = sqlc.arg(user_id);
+SELECT CAST(COALESCE(cns.preference, uns.default_channel_preference, 'all') AS TEXT) AS preference
+FROM users u
+LEFT JOIN user_notification_settings uns ON uns.user_id = u.id
+LEFT JOIN channel_notification_settings cns
+  ON cns.channel_id = sqlc.arg(channel_id) AND cns.user_id = u.id
+WHERE u.id = sqlc.arg(user_id);
+
+-- name: ListChannelNotificationSettingsForUser :many
+SELECT cns.channel_id, c.name AS channel_name, cns.preference, cns.updated_at
+FROM channel_notification_settings cns
+JOIN channels c ON c.id = cns.channel_id
+WHERE cns.user_id = sqlc.arg(user_id)
+ORDER BY c.name, cns.channel_id;
 
 -- name: ListMentionedUserIDs :many
 SELECT u.id, CAST(clickclack_lower(u.handle) AS TEXT) AS handle
@@ -320,7 +336,7 @@ ORDER BY u.id;
 -- name: ListWorkspacePushNotificationRecipients :many
 SELECT u.id AS user_id, u.display_name,
        CASE WHEN COALESCE(uns.pushover_enabled, 0) = 1 THEN COALESCE(uns.pushover_user_key, '') ELSE '' END AS pushover_user_key,
-       COALESCE(cns.preference, 'all') AS notification_preference,
+       CAST(COALESCE(cns.preference, uns.default_channel_preference, 'all') AS TEXT) AS notification_preference,
        EXISTS (SELECT 1 FROM user_push_subscriptions ups WHERE ups.user_id = u.id) AS has_push_subscription
 FROM workspace_members wm
 JOIN users u ON u.id = wm.user_id

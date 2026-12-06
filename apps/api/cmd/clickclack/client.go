@@ -157,7 +157,7 @@ const usageCommands = `Usage: clickclack <command> [flags]
 Commands:
   serve      run the HTTP/WebSocket server (default if no command given)
   migrate    apply embedded SQL migrations
-  admin      bootstrap, FakeCo seed, user create, member add, invite create, bot create, events prune, magic-link create, webpush keygen
+  admin      bootstrap, FakeCo seed, user create, user set-password, user notifications, member add, invite create, bot create, events prune, magic-link create, webpush keygen
   backup     write a SQLite backup file
   export     write a JSON dump to a file or stdout
   version    print the binary version

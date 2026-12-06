@@ -65,6 +65,7 @@ func providerSubjectAndProfilePolicy(t *testing.T, st store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settings.DefaultChannelPreference = store.ChannelNotifyAll
 	if again.ID != user.ID || again.AvatarURL != custom || again.NotificationSettings == nil || *again.NotificationSettings != settings {
 		t.Fatalf("sign-in lost explicit avatar or notification settings: %#v", again)
 	}

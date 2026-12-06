@@ -59,7 +59,8 @@ and
 [`0002_auth.sql`](../apps/api/internal/store/sqlite/migrations/0002_auth.sql);
 later migrations add auth/session hardening, upload metadata, public route IDs,
 read receipts, bot records, Postgres parity, member moderation, channel
-notification preferences, resolved-mention event metadata, and pinned messages.
+notification preferences and each user's default for unset channels, resolved-mention event metadata,
+and pinned messages.
 Full Postgres SQL is in
 [`apps/api/internal/store/postgres/migrations/0001_schema.sql`](../apps/api/internal/store/postgres/migrations/0001_schema.sql).
 

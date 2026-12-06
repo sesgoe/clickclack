@@ -2,7 +2,7 @@
   import AccountSettingsForm from "./AccountSettingsForm.svelte";
   import BrowserNotificationSetting from "./BrowserNotificationSetting.svelte";
   import PushNotificationSetting from "./PushNotificationSetting.svelte";
-  import type { User } from "../../lib/types";
+  import type { ChannelNotificationPreference, User } from "../../lib/types";
 
   type Props = {
     user: User;
@@ -20,10 +20,12 @@
 
   let pushoverEnabled = $state(false);
   let pushoverUserKey = $state("");
+  let defaultChannelPreference = $state<ChannelNotificationPreference>("all");
 
   $effect(() => {
     pushoverEnabled = user.notification_settings?.pushover_enabled ?? false;
     pushoverUserKey = user.notification_settings?.pushover_user_key ?? "";
+    defaultChannelPreference = user.notification_settings?.default_channel_preference ?? "all";
   });
 
 </script>
@@ -35,10 +37,34 @@
     notification_settings: {
       pushover_enabled: pushoverEnabled,
       pushover_user_key: pushoverUserKey,
+      default_channel_preference: defaultChannelPreference,
     },
   })}
 >
   <div class="settings-rows settings-rows--sectioned">
+    <h3 class="settings-rows__head">Rooms</h3>
+
+    <div class="settings-row2">
+      <div class="settings-row2__desc">
+        <label class="settings-row2__label" for="notifications-default-channel">New and unset rooms</label>
+        <p class="settings-row2__hint">
+          Alerts for every room you haven't set yourself, including rooms created later. A room's own setting
+          wins.
+        </p>
+      </div>
+      <div class="settings-row2__control">
+        <select
+          id="notifications-default-channel"
+          class="settings-input"
+          bind:value={defaultChannelPreference}
+        >
+          <option value="all">All</option>
+          <option value="mentions">Mentions</option>
+          <option value="muted">Muted</option>
+        </select>
+      </div>
+    </div>
+
     <h3 class="settings-rows__head">Desktop</h3>
 
     <BrowserNotificationSetting

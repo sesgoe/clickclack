@@ -1757,6 +1757,11 @@ export interface components {
       pushover_enabled: boolean;
       /** @description Current user's Pushover user key. Must be set when Pushover notifications are enabled. */
       pushover_user_key: string;
+      /**
+       * @description Notification preference for every channel without an explicit per-channel setting, including channels created later. Defaults to `all`. Omit it on update to keep the stored value.
+       * @enum {string}
+       */
+      default_channel_preference?: "all" | "mentions" | "muted";
     };
     PushState: {
       /** @description Whether the server has a VAPID key pair and can deliver web push. */

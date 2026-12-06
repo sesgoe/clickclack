@@ -2845,6 +2845,12 @@ components:
           type: string
           description: Current user's Pushover user key. Must be set when Pushover notifications are enabled.
           pattern: "^$|^[A-Za-z0-9]{30}$"
+        default_channel_preference:
+          type: string
+          enum: [all, mentions, muted]
+          description: >-
+            Notification preference for every channel without an explicit per-channel setting, including
+            channels created later. Defaults to `all`. Omit it on update to keep the stored value.
     PushState:
       type: object
       required: [enabled, vapid_public_key, subscriptions, this_device, this_device_stale]

@@ -18,6 +18,9 @@ export type User = {
 export type NotificationSettings = {
   pushover_enabled: boolean;
   pushover_user_key: string;
+  // Applies to every channel without its own setting, including new ones.
+  // The server always reports it; an update that omits it keeps it.
+  default_channel_preference?: ChannelNotificationPreference;
 };
 
 export type AppearancePreferences = {

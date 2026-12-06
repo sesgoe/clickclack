@@ -354,6 +354,11 @@ func (s *Store) UpdateCurrentUser(ctx context.Context, input store.UpdateCurrent
 		}); err != nil {
 			return store.CurrentUserState{}, err
 		}
+		if input.NotificationSettings.DefaultChannelPreference != "" {
+			if err := setDefaultChannelNotificationPreference(ctx, qtx, input.UserID, input.NotificationSettings.DefaultChannelPreference); err != nil {
+				return store.CurrentUserState{}, err
+			}
+		}
 	}
 	if input.AppearancePreferences != nil && !store.AppearancePreferencesPatchEmpty(appearancePatch) {
 		if err := updateAppearancePreferences(ctx, qtx, input.UserID, appearancePatch); err != nil {
