@@ -2003,127 +2003,6 @@ test("closes direct messages without deleting history", async ({ page }) => {
   await expect(page.locator(".markdown").filter({ hasText: "resurface this dm" })).toBeVisible();
 });
 
-test("unread bar jumps to the new-message divider across repeated unread cycles", async ({
-  page,
-}) => {
-  const workspacesResponse = await page.request.get("/api/workspaces");
-  const workspaces = (await workspacesResponse.json()) as { workspaces: { id: string }[] };
-  const workspaceId = workspaces.workspaces[0].id;
-  const channelName = `unread-jump-${Date.now()}`;
-  const channelResponse = await page.request.post(`/api/workspaces/${workspaceId}/channels`, {
-    data: { name: channelName, kind: "public" },
-  });
-  const channel = (await channelResponse.json()) as { channel: { id: string; name: string } };
-
-  for (let i = 0; i < 36; i++) {
-    const response = await page.request.post(`/api/channels/${channel.channel.id}/messages`, {
-      data: {
-        body: `read history ${i} ${"with enough text to create scrollable history ".repeat(3)}`,
-      },
-    });
-    expect(response.ok()).toBe(true);
-  }
-  const historyReadResponse = await page.request.post(`/api/channels/${channel.channel.id}/read`, {
-    data: { seq: 36 },
-  });
-  expect(historyReadResponse.ok()).toBe(true);
-
-  const email = `${channelName}@example.com`;
-  const senderID = clickclack([
-    "admin",
-    "user",
-    "create",
-    "--data",
-    "./data/e2e",
-    "--workspace",
-    workspaceId,
-    "--name",
-    "Unread Sender",
-    "--email",
-    email,
-  ]);
-
-  async function currentChannelState(): Promise<{ last_read_seq?: number; unread_count?: number }> {
-    const response = await page.request.get(`/api/workspaces/${workspaceId}/channels`);
-    const data = (await response.json()) as {
-      channels: { id: string; last_read_seq?: number; unread_count?: number }[];
-    };
-    const current = data.channels.find((item) => item.id === channel.channel.id);
-    if (!current) throw new Error("channel missing from list");
-    return current;
-  }
-
-  await page.goto("/app");
-  await page.getByRole("link", { name: `# ${channel.channel.name}` }).click();
-  await expect(page.getByRole("heading", { name: `#${channel.channel.name}` })).toBeVisible();
-  await expect(page.locator(".markdown").filter({ hasText: "read history 35" })).toBeVisible();
-  await settleScrollFrames(page);
-
-  const scrollport = page.locator(".messages-scroll");
-  await expect
-    .poll(() => scrollport.evaluate((el) => el.scrollHeight > el.clientHeight + 120))
-    .toBe(true);
-  await scrollport.evaluate((el) => {
-    el.scrollTop = 0;
-    el.dispatchEvent(new Event("scroll", { bubbles: true }));
-  });
-  await expect(page.getByRole("button", { name: /^Jump to latest$/ })).toHaveCount(0);
-  await expect(page.locator(".markdown").filter({ hasText: "read history 0" })).toBeVisible();
-
-  const unreadResponse = await page.request.post(`/api/channels/${channel.channel.id}/messages`, {
-    headers: { "X-ClickClack-User": senderID },
-    data: { body: "unread after scroll" },
-  });
-  expect(unreadResponse.ok()).toBe(true);
-
-  const jump = page.getByRole("button", { name: "Jump to 1 new message" });
-  await expect(jump).toBeVisible();
-  await jump.click();
-  await expect(page.getByRole("separator", { name: "New messages" })).toBeVisible();
-  await expect(page.locator(".markdown").filter({ hasText: "unread after scroll" })).toBeVisible();
-  await page.waitForTimeout(1400);
-  await expect(page.getByRole("separator", { name: "New messages" })).toBeVisible();
-  await expect.poll(async () => (await currentChannelState()).last_read_seq || 0).toBe(36);
-  await expect.poll(async () => (await currentChannelState()).unread_count || 0).toBe(1);
-
-  await page.getByLabel("Message body").fill("local reply while unread");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(
-    page.locator(".markdown").filter({ hasText: "local reply while unread" }),
-  ).toBeVisible();
-  await expectMessageNearComposer(page, "local reply while unread");
-  await expect
-    .poll(async () => (await currentChannelState()).last_read_seq || 0)
-    .toBeGreaterThan(36);
-  await expect.poll(async () => (await currentChannelState()).unread_count || 0).toBe(0);
-  await expect(page.getByRole("separator", { name: "New messages" })).toHaveCount(0);
-
-  await settleScrollFrames(page);
-  await scrollport.evaluate((el) => {
-    el.scrollTop = 0;
-    el.dispatchEvent(new Event("scroll", { bubbles: true }));
-  });
-  await expect(page.locator(".markdown").filter({ hasText: "read history 0" })).toBeVisible();
-
-  const secondUnreadResponse = await page.request.post(
-    `/api/channels/${channel.channel.id}/messages`,
-    {
-      headers: { "X-ClickClack-User": senderID },
-      data: { body: "second unread after clear" },
-    },
-  );
-  expect(secondUnreadResponse.ok()).toBe(true);
-
-  const secondJump = page.getByRole("button", { name: /Jump to \d+ new messages?/ });
-  await expect(secondJump).toBeVisible();
-  await secondJump.click();
-
-  await expect(page.getByRole("separator", { name: "New messages" })).toBeVisible();
-  await expect(
-    page.locator(".markdown").filter({ hasText: "second unread after clear" }),
-  ).toBeVisible();
-});
-
 test("remote messages keep a live channel pinned without unread UI", async ({ page }) => {
   const workspacesResponse = await page.request.get("/api/workspaces");
   const workspaces = (await workspacesResponse.json()) as { workspaces: { id: string }[] };
@@ -2779,7 +2658,9 @@ test("read history returns to latest with Escape when scrolled up", async ({ pag
   await expect(page.getByRole("separator", { name: "New messages" })).toHaveCount(0);
 });
 
-test("refresh with unread messages opens at the divider without marking read", async ({ page }) => {
+test("opening a channel with unread messages lands at the first one and reads it", async ({
+  page,
+}) => {
   const workspacesResponse = await page.request.get("/api/workspaces");
   const workspaces = (await workspacesResponse.json()) as {
     workspaces: { id: string; route_id: string }[];
@@ -2831,125 +2712,12 @@ test("refresh with unread messages opens at the divider without marking read", a
   );
   await expect(page.getByRole("heading", { name: `#${channel.channel.name}` })).toBeVisible();
   await expect(page.locator(".markdown").filter({ hasText: "refresh unread 5" })).toBeVisible();
-  await expect(page.getByRole("separator", { name: "New messages" })).toBeVisible();
-  const unreadJump = page.getByRole("button", { name: "Jump to 6 new messages" });
-  await expect(unreadJump).toBeVisible();
-  await expect.poll(async () => (await currentChannelState()).last_read_seq || 0).toBe(0);
-  await expect.poll(async () => (await currentChannelState()).unread_count || 0).toBe(6);
-
-  await page.reload();
-  await expect(page.getByRole("heading", { name: `#${channel.channel.name}` })).toBeVisible();
-  await expect(page.locator(".markdown").filter({ hasText: "refresh unread 5" })).toBeVisible();
-  await expect(page.getByRole("separator", { name: "New messages" })).toBeVisible();
-  await unreadJump.click();
-  await expect.poll(async () => (await currentChannelState()).last_read_seq || 0).toBe(0);
-  await expect.poll(async () => (await currentChannelState()).unread_count || 0).toBe(6);
-
-  await page.getByRole("button", { name: "Mark as read" }).click();
-  await expect(page.getByRole("separator", { name: "New messages" })).toHaveCount(0);
+  await expect(page.locator(".markdown").filter({ hasText: "refresh unread 0" })).toBeVisible();
   await expect.poll(async () => (await currentChannelState()).last_read_seq || 0).toBe(6);
   await expect.poll(async () => (await currentChannelState()).unread_count || 0).toBe(0);
-});
-
-test("automatic read receipts do not clear unseen paged history", async ({ page }) => {
-  const workspacesResponse = await page.request.get("/api/workspaces");
-  const workspaces = (await workspacesResponse.json()) as { workspaces: { id: string }[] };
-  const workspaceId = workspaces.workspaces[0].id;
-  const channelName = `unread-window-${Date.now()}`;
-  const channelResponse = await page.request.post(`/api/workspaces/${workspaceId}/channels`, {
-    data: { name: channelName, kind: "public" },
-  });
-  const channel = (await channelResponse.json()) as { channel: { id: string; name: string } };
-  const senderID = clickclack([
-    "admin",
-    "user",
-    "create",
-    "--data",
-    "./data/e2e",
-    "--workspace",
-    workspaceId,
-    "--name",
-    "Unread Window Sender",
-    "--email",
-    `${channelName}@example.com`,
-  ]);
-
-  for (let i = 0; i < 180; i++) {
-    const response = await page.request.post(`/api/channels/${channel.channel.id}/messages`, {
-      headers: { "X-ClickClack-User": senderID },
-      data: {
-        body: `auto-read-msg-${String(i).padStart(3, "0")} ${i === 179 ? "latesttargetword " : ""}${"unread paging row ".repeat(4)}`,
-      },
-    });
-    expect(response.ok()).toBe(true);
-  }
-
-  async function currentChannelState(): Promise<{ last_read_seq?: number; unread_count?: number }> {
-    const response = await page.request.get(`/api/workspaces/${workspaceId}/channels`);
-    const data = (await response.json()) as {
-      channels: { id: string; last_read_seq?: number; unread_count?: number }[];
-    };
-    const current = data.channels.find((item) => item.id === channel.channel.id);
-    if (!current) throw new Error("channel missing from list");
-    return current;
-  }
-
-  // Hold the canonical route's startup after the sidebar becomes usable.
-  // An early channel click must survive the older route finishing its boot.
-  let dmLoads = 0;
-  let releaseBoot!: () => void;
-  let bootHeld!: () => void;
-  const held = new Promise<void>((resolve) => (bootHeld = resolve));
-  const release = new Promise<void>((resolve) => (releaseBoot = resolve));
-  await page.route("**/api/dms?**", async (route) => {
-    if (++dmLoads === 2) {
-      bootHeld();
-      await release;
-    }
-    await route.continue();
-  });
-  await page.goto("/app");
-  await held;
-  await page.getByRole("link", { name: `# ${channel.channel.name}` }).click();
-  releaseBoot();
-  try {
-    await expect(page.getByRole("heading", { name: `#${channel.channel.name}` })).toBeVisible();
-  } finally {
-    await page.screenshot({ path: test.info().outputPath("startup-navigation.png") });
-  }
-  await settleScrollFrames(page);
-  const unreadJump = page.getByRole("button", { name: /Jump to \d+ new messages/ });
-  await expect(unreadJump).toBeVisible();
-  await page.getByLabel("Search messages").fill("latesttargetword");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(
-    page.getByLabel("Search results").locator(".search-result", { hasText: "latesttargetword" }),
-  ).toBeVisible();
-  const latestUnreadPage = page.waitForResponse(
-    (response) =>
-      response.url().includes(`/api/channels/${channel.channel.id}/messages`) &&
-      response.url().includes("around_seq=180") &&
-      response.ok(),
-  );
-  await page
-    .getByLabel("Search results")
-    .locator(".search-result", { hasText: "latesttargetword" })
-    .click();
-  await latestUnreadPage;
-  await expect(page.locator(".markdown").filter({ hasText: "auto-read-msg-179" })).toBeVisible();
-  await expect(page.getByRole("separator", { name: "New messages" })).toHaveCount(0);
-  await unreadJump.click();
-  await expect(page.getByRole("separator", { name: "New messages" })).toBeVisible();
-  await expect(page.locator(".markdown").filter({ hasText: "auto-read-msg-000" })).toBeVisible();
-  await expect.poll(async () => (await currentChannelState()).last_read_seq || 0).toBe(0);
-
-  await page.keyboard.press("Escape");
-  await expect(page.getByLabel("Search results")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".markdown").filter({ hasText: "auto-read-msg-179" })).toBeVisible();
-  await expectScrollAtMessageEnd(page);
-  await expect.poll(async () => (await currentChannelState()).last_read_seq || 0).toBe(180);
-  await expect.poll(async () => (await currentChannelState()).unread_count || 0).toBe(0);
+  // There is nothing left to mark read, so there is no bar offering it.
+  await expect(page.getByRole("button", { name: "Mark as read" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Jump to \d+ new message/ })).toHaveCount(0);
 });
 
 test("renders search results in a responsive sidebar", async ({ page }) => {

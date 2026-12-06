@@ -55,8 +55,8 @@ test("tab title and favicon follow the unread count", async ({ page }) => {
   await setHidden(page, false);
   await expect(page).toHaveTitle("(1) ClickClack");
 
+  // Opening a conversation reads it.
   await page.getByRole("link", { name: `# ${other.name}` }).click();
-  await page.getByRole("button", { name: "Mark as read" }).click();
   await expect(page).toHaveTitle("ClickClack");
   await expect.poll(favicon).toMatch(/\/favicon\.svg$/);
 });

@@ -47,7 +47,6 @@
     unreadCount?: number;
     unreadBoundarySeq?: number;
     unreadBoundaryLoaded?: boolean;
-    unreadSince?: string;
     hasOlder?: boolean;
     hasNewer?: boolean;
     loadingOlder?: boolean;
@@ -78,7 +77,6 @@
     onJumpToUnread?: () => void;
     onHistorySettled?: (state: MessageListViewportState) => void;
     onReachedBottom?: () => void;
-    onMarkRead?: (readThroughSeq?: number) => void;
     onRetry?: (message: Message) => void;
     onDiscard?: (message: Message) => void;
     onDeleteMessage?: (message: Message) => void;
@@ -101,7 +99,6 @@
     unreadCount = 0,
     unreadBoundarySeq = 0,
     unreadBoundaryLoaded = false,
-    unreadSince = "",
     hasOlder = false,
     hasNewer = false,
     loadingOlder = false,
@@ -132,7 +129,6 @@
     onJumpToUnread,
     onHistorySettled,
     onReachedBottom,
-    onMarkRead,
     onRetry,
     onDiscard,
     onDeleteMessage,
@@ -163,16 +159,7 @@
   let historyLoaderHeight = $state(0);
   let viewportHeight = $state(0);
   let replyContext = $derived(selectedDirect ? "dm" : "channel");
-  let dismissedUnreadViewKey = $state("");
-  let dismissedUnreadBoundarySeq = $state(-1);
-  let dismissedUnreadCount = $state(0);
-  let targetUnreadCount = $derived(
-    dismissedUnreadViewKey === viewKey &&
-      dismissedUnreadBoundarySeq === unreadBoundarySeq &&
-      unreadCount <= dismissedUnreadCount
-      ? 0
-      : unreadCount,
-  );
+  let targetUnreadCount = $derived(unreadCount);
   let displayUnreadViewKey = $state("");
   let displayUnreadCount = $state(0);
   let unreadClearing = $state(false);
@@ -546,21 +533,6 @@
     return items.findIndex((it) => it.kind === "divider");
   }
 
-  function maxLoadedSeq(): number {
-    let seq = 0;
-    for (const message of messages) {
-      seq = Math.max(seq, message.channel_seq || 0);
-    }
-    return seq;
-  }
-
-  function markUnreadRead() {
-    dismissedUnreadViewKey = viewKey;
-    dismissedUnreadBoundarySeq = unreadBoundarySeq;
-    dismissedUnreadCount = unreadCount;
-    onMarkRead?.(maxLoadedSeq());
-  }
-
   function nextFrame(): Promise<void> {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
   }
@@ -629,14 +601,6 @@
       "[data-unread-divider='true']",
       fallbackToAround ? onJumpToUnread : undefined,
     );
-  }
-
-  function jumpToUnreadBoundary() {
-    if (canUseUnreadDivider && scrollToDivider(false)) return;
-    if (onJumpToUnread) {
-      onJumpToUnread();
-      return;
-    }
   }
 
   function captureState(): MessageListState | null {
@@ -897,35 +861,6 @@
           {/if}
         {/snippet}
       </Virtualizer>
-    </div>
-  {/if}
-  {#if !loading && messages.length > 0 && displayUnreadCount > 0}
-    <div
-      class="unread-bar"
-      class:is-clearing={unreadClearing}
-      role="status"
-      aria-hidden={unreadClearing ? "true" : undefined}
-    >
-      <button
-        type="button"
-        class="unread-bar__jump"
-        disabled={unreadClearing}
-        onclick={jumpToUnreadBoundary}
-        aria-label={`Jump to ${displayUnreadCount > 0 ? displayUnreadCount : ""} new message${displayUnreadCount === 1 ? "" : "s"}`.replace(/  +/g, " ")}
-      >
-        <span class="unread-bar__label">
-          {displayUnreadCount > 99 ? "99+" : displayUnreadCount} new message{displayUnreadCount === 1 ? "" : "s"}{unreadSince ? ` since ${unreadSince}` : ""}
-        </span>
-      </button>
-      <button
-        type="button"
-        class="unread-bar__mark"
-        disabled={unreadClearing}
-        onclick={markUnreadRead}
-        aria-label="Mark as read"
-      >
-        <span>Mark read</span>
-      </button>
     </div>
   {/if}
 </div>
