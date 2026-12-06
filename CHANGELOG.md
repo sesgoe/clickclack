@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Read a channel or direct message as soon as it opens: the list still lands at the first new message, but the conversation counts as read at once, and the "N new messages" bar with its **Mark read** button is gone.
 - Mark a channel or direct message read from its push notification: Chrome shows a **Mark as read** button on the alert, which marks the conversation read through that message without opening the app.
 - Show the unread count in a browser tab: the title reads `(3) ClickClack`, the favicon gains a red dot, and an installed app's icon shows the count where the platform draws badges. A message that arrives in the open conversation while the tab is hidden counts until you come back.
 - Upload a profile photo from account settings: the app crops it square, shrinks it, and saves it as your avatar at once. Pasting a public image URL still works.

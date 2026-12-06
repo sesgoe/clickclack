@@ -15,6 +15,15 @@ Each channel member can choose one notification preference:
 The preference applies to Pushover, [web push](push-notifications.md), and browser or
 desktop realtime alerts. Direct-message notifications are unchanged.
 
+## Opening a conversation reads it
+
+Opening a channel or direct message marks it read as soon as its messages are on screen. The list still
+opens at the first new message, with the "New" divider above it, which then fades. A message that arrives
+while the conversation is open is read too, even when the person has scrolled up, and one that arrives
+while the page is hidden is read when the page is shown again. There is no "N new messages" bar and no
+**Mark read** button. A channel shown through a topic filter is only part of the channel, so it is not
+marked read.
+
 ## Unread count in the browser
 
 In a browser, the app shows the unread count the desktop app puts on its dock icon:

@@ -313,9 +313,6 @@
   $: activeUnreadBoundaryLoaded = activeUnreadCount > 0
     ? unreadBoundaryLoadedForKey(activeConversationKey, activeUnreadBoundarySeq, messageWindows)
     : false;
-  $: activeUnreadSince = activeUnreadCount > 0
-    ? unreadSinceForKey(activeConversationKey, activeUnreadBoundarySeq, messageWindows)
-    : "";
   // Coalesce consecutive same-turn agent activity rows into one preamble block
   // per turn, applying the two visibility flags. Ordinary messages pass through
   // untouched and keep their order.
@@ -1362,9 +1359,13 @@
   function initialMessagePageQuery(): string {
     const unreadState = activeConversationUnreadState();
     const unreadCount = unreadState.unread_count || 0;
-    const lastReadSeq = unreadState.last_read_seq || 0;
-    if (unreadCount > 0) {
-      return `around_seq=${encodeURIComponent(String(lastReadSeq + 1))}&limit=${INITIAL_MESSAGE_LIMIT}`;
+    // Opening a conversation reads it at once, so a refresh straight after
+    // (the realtime reconnect's) finds no unread count; the marker the open
+    // left keeps that refresh at the first new message instead of the newest.
+    const marker = unreadMarkers.get(currentConversationKey());
+    const boundarySeq = unreadCount > 0 ? unreadState.last_read_seq || 0 : marker?.boundarySeq;
+    if (boundarySeq !== undefined) {
+      return `around_seq=${encodeURIComponent(String(boundarySeq + 1))}&limit=${INITIAL_MESSAGE_LIMIT}`;
     }
     return `limit=${INITIAL_MESSAGE_LIMIT}`;
   }
@@ -1748,6 +1749,7 @@
 
     if (shouldLoadOlder) requestOlderMessages();
     if (shouldLoadNewer) requestNewerMessages();
+    readOpenConversation();
   }
 
   function currentConversationKey(): string {
@@ -1884,6 +1886,29 @@
     if (channels.some((channel) => channel.id === key)) {
       void markChannelRead(key, seq);
       if (options.all) clearUnreadLocally(key, seq);
+    }
+  }
+
+  // The open conversation is read as soon as it is on screen: once the list
+  // has landed (at the first new message, which this leaves in place), after
+  // every later settle (a message arriving while the person is scrolled up),
+  // and when a hidden page is shown again. A topic filter shows only part of a
+  // channel, so it marks nothing.
+  function readOpenConversation() {
+    if (document.visibilityState !== "visible" || messagesLoading) return;
+    const key = currentConversationKey();
+    if (!key || key !== viewKey || activeTopicFilterID) return;
+    if (unreadCountForKey(key, unreadStateForKey(key)) <= 0) return;
+    markOpenConversationRead(key);
+  }
+
+  function markOpenConversationRead(key: string) {
+    const seq = latestReadSeqForKey(key);
+    if (seq <= 0) return;
+    if (directConversations.some((conversation) => conversation.id === key)) {
+      void markDirectRead(key, seq);
+    } else if (channels.some((channel) => channel.id === key)) {
+      void markChannelRead(key, seq);
     }
   }
 
@@ -2145,15 +2170,6 @@
     if (!window || window.messages.length === 0) return false;
     const targetSeq = boundarySeq + 1;
     return window.oldest_seq <= targetSeq && window.newest_seq >= targetSeq;
-  }
-
-  function unreadSinceForKey(key: string, lastReadSeq: number, windows = messageWindows): string {
-    const marker = unreadMarkers.get(key);
-    if (marker?.boundarySeq === lastReadSeq) return marker.since;
-    if (!unreadBoundaryLoadedForKey(key, lastReadSeq, windows)) return "";
-    const firstUnread = firstUnreadMessageForKey(key, messages, lastReadSeq);
-    if (!firstUnread) return "";
-    return formatMessageClock(firstUnread.created_at);
   }
 
   function formatMessageClock(value: string): string {
@@ -3951,7 +3967,11 @@
 </svelte:head>
 
 <svelte:window onkeydowncapture={handleWindowKeydown} onpointerdowncapture={rememberTypeToFocusPointer} />
-<svelte:document onvisibilitychange={() => { if (document.visibilityState === "visible") hiddenArrivals = 0; }} />
+<svelte:document onvisibilitychange={() => {
+  if (document.visibilityState !== "visible") return;
+  hiddenArrivals = 0;
+  readOpenConversation();
+}} />
 
 {#if authRequired}
   <SignIn />
@@ -4113,7 +4133,6 @@
       unreadCount={activeUnreadCount}
       unreadBoundarySeq={activeUnreadBoundarySeq}
       unreadBoundaryLoaded={activeUnreadBoundaryLoaded}
-      unreadSince={activeUnreadSince}
       hasOlder={activeHasOlder}
       hasNewer={activeHasNewer}
       loadingOlder={activeLoadingOlder}
@@ -4139,9 +4158,6 @@
       onJumpToUnread={() => void jumpToUnreadBoundary()}
       onHistorySettled={handleHistorySettled}
       onReachedBottom={markActiveViewRead}
-      onMarkRead={(readThroughSeq) => {
-        markActiveViewRead({ all: true, seq: readThroughSeq });
-      }}
       onRetry={retryFailedMessage}
       onQuickReply={sendQuickReply}
       onDiscard={discardFailedMessage}
