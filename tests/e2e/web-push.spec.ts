@@ -230,7 +230,7 @@ for (const surface of ["desktop", "phone"] as const) {
     expect(delivery.contentEncoding).toBe("aes128gcm");
     expect(delivery.contentType).toBe("application/octet-stream");
     expect(delivery.ttl).toBe("86400");
-    expect(delivery.urgency).toBe("normal");
+    expect(delivery.urgency).toBe("high");
     // Salt, the payload, the sender key, and the tag: an empty body would be
     // far smaller than this.
     expect(delivery.encryptedBytes).toBeGreaterThan(100);
@@ -817,7 +817,12 @@ test.describe("a device registered under a signed-in session", () => {
       });
       expect(posted.ok()).toBe(true);
     };
-    return { route: `/app/${workspace.route_id}/${channel.route_id}`, post };
+    return {
+      route: `/app/${workspace.route_id}/${channel.route_id}`,
+      post,
+      workspaceID: workspace.id,
+      channelID: channel.id,
+    };
   }
 
   async function devicesOf(request: APIRequestContext): Promise<number> {
@@ -840,6 +845,108 @@ test.describe("a device registered under a signed-in session", () => {
     await page.waitForTimeout(2_000);
     expect((await relayDeliveries(page)).length).toBe(before);
   }
+
+  test("a notification's Mark as read button marks the room read without opening the app", async ({
+    page,
+    context,
+  }) => {
+    const userID = await signInByMagicLink(page, "Reader");
+    const room = await sessionRoom(page, "Reader");
+    // The app stays open on another room, so only the button can mark this one read.
+    const elsewhere = await page.request.post(`/api/workspaces/${room.workspaceID}/channels`, {
+      headers: csrf,
+      data: { name: "elsewhere", kind: "public" },
+    });
+    expect(elsewhere.status()).toBe(201);
+    const { channel: away } = (await elsewhere.json()) as { channel: { route_id: string } };
+    await room.post("one");
+    await room.post("two");
+    const readState = async () => {
+      const response = await page.request.get(`/api/workspaces/${room.workspaceID}/channels`);
+      expect(response.ok()).toBe(true);
+      const { channels } = (await response.json()) as {
+        channels: { id: string; last_seq: number; last_read_seq: number; unread_count: number }[];
+      };
+      return channels.find((channel) => channel.id === room.channelID)!;
+    };
+    const before = await readState();
+    expect(before.unread_count).toBe(2);
+    await page.goto(room.route.replace(/[^/]+$/, away.route_id));
+    await waitForAppReady(page);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+    });
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+
+    // The server's push for the newest message names its read call.
+    const shown = await worker.evaluate(
+      async (payload) => {
+        const scope = self as unknown as {
+          registration: {
+            showNotification: (title: string, options: NotificationOptions) => Promise<void>;
+          };
+          dispatchEvent: (event: Event) => boolean;
+        };
+        let options: (NotificationOptions & { actions?: { action: string }[] }) | undefined;
+        const original = scope.registration.showNotification;
+        scope.registration.showNotification = async (_title, given) => {
+          options = given;
+        };
+        const push = new Event("push");
+        let pending: Promise<unknown> = Promise.resolve();
+        Object.defineProperty(push, "data", { value: { json: () => payload } });
+        Object.defineProperty(push, "waitUntil", {
+          value: (promise: Promise<unknown>) => {
+            pending = promise;
+          },
+        });
+        try {
+          scope.dispatchEvent(push);
+          await pending;
+        } finally {
+          scope.registration.showNotification = original;
+        }
+        return { actions: options?.actions?.map((a) => a.action) ?? [], data: options?.data };
+      },
+      {
+        user_id: userID,
+        title: "Poster in #general",
+        body: "two",
+        url: "/app/x",
+        tag: "t",
+        read_path: `/api/channels/${room.channelID}/read`,
+        read_seq: before.last_seq,
+      },
+    );
+    expect(shown.actions).toEqual(["mark-read"]);
+
+    // The tap on the button: the room is read, and no window opens.
+    const opened = await worker.evaluate((data) => {
+      const scope = self as unknown as {
+        clients: { openWindow: (target: string) => Promise<null> };
+        dispatchEvent: (event: Event) => boolean;
+        ExtendableEvent: new (type: string) => Event;
+      };
+      const requested: string[] = [];
+      scope.clients.openWindow = async (target) => {
+        requested.push(target);
+        return null;
+      };
+      const click = new scope.ExtendableEvent("notificationclick");
+      Object.defineProperty(click, "action", { value: "mark-read" });
+      Object.defineProperty(click, "notification", { value: { data, close() {} } });
+      try {
+        scope.dispatchEvent(click);
+      } catch {
+        // A synthetic event cannot extend its lifetime; the handler has already started.
+      }
+      return requested;
+    }, shown.data);
+    expect(opened).toEqual([]);
+    await expect.poll(async () => (await readState()).unread_count, { timeout: 10_000 }).toBe(0);
+    expect((await readState()).last_read_seq).toBe(before.last_seq);
+  });
 
   test("a service worker hides a previous account's private preview", async ({ page, context }) => {
     const accountA = await signInByMagicLink(page, "Preview owner");

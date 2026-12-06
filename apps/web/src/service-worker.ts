@@ -1,5 +1,6 @@
 // ClickClack's service worker exists for one job: showing a notification the
-// server pushed, and opening the right conversation when it is tapped.
+// server pushed, opening the right conversation when it is tapped, and marking
+// that conversation read from the notification's "Mark as read" button.
 //
 // It installs no fetch handler and caches nothing, so a release behaves
 // exactly as it does without a worker. The app registers it only after
@@ -21,6 +22,7 @@ interface PushEvent extends ExtendableEvent {
 
 interface NotificationEvent extends ExtendableEvent {
   readonly notification: Notification;
+  readonly action: string;
 }
 
 interface WindowClient {
@@ -38,7 +40,10 @@ interface WorkerClients {
 
 interface WorkerScope {
   readonly clients: WorkerClients;
-  readonly navigator: { setAppBadge?: (count?: number) => Promise<void> };
+  readonly navigator: {
+    setAppBadge?: (count?: number) => Promise<void>;
+    clearAppBadge?: () => Promise<void>;
+  };
   readonly registration: ServiceWorkerRegistration;
   skipWaiting(): Promise<void>;
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEvent) => void): void;
@@ -56,12 +61,19 @@ type PushPayload = {
   body?: string;
   tag?: string;
   url?: string;
+  read_path?: string;
+  read_seq?: number;
 };
 
 const worker = self as unknown as WorkerScope;
 
 const FALLBACK_TITLE = "ClickClack";
 const FALLBACK_URL = "/app";
+const MARK_READ_ACTION = "mark-read";
+
+// What a "Mark as read" tap posts: the conversation's read call, the message's
+// sequence, and the account the notification was shown to.
+type ReadTarget = { path: string; seq: number; userID: string };
 
 worker.addEventListener("install", () => {
   void worker.skipWaiting();
@@ -102,14 +114,17 @@ async function showPushNotification(payload: PushPayload): Promise<void> {
     authorized && typeof payload.url === "string" && payload.url.startsWith("/app")
       ? payload.url
       : FALLBACK_URL;
+  const read = authorized ? readTarget(payload) : null;
   await worker.registration.showNotification((authorized && payload.title) || FALLBACK_TITLE, {
     body: (authorized && payload.body) || "Open ClickClack to check your messages.",
     tag: (authorized && payload.tag) || "clickclack",
     icon: "/icon-192.png",
     // Android draws the status-bar badge from the alpha channel alone: an opaque icon is a white square.
     badge: "/badge-96.png",
-    data: { url },
-  });
+    data: { url, read },
+    // Chrome on Android and desktop draw these; Safari ignores them.
+    ...(read ? { actions: [{ action: MARK_READ_ACTION, title: "Mark as read" }] } : {}),
+  } as NotificationOptions);
   if (authorized) await markAppIcon();
 }
 
@@ -126,9 +141,58 @@ async function markAppIcon(): Promise<void> {
 
 worker.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const data = event.notification.data as { url?: string } | undefined;
+  const data = event.notification.data as { url?: string; read?: ReadTarget | null } | undefined;
+  if (event.action === MARK_READ_ACTION) {
+    if (data?.read) event.waitUntil(markRead(data.read));
+    return;
+  }
   event.waitUntil(openApp(typeof data?.url === "string" ? data.url : FALLBACK_URL));
 });
+
+// Only a read call the server named, for one of the app's own read endpoints,
+// becomes a button.
+function readTarget(payload: PushPayload): ReadTarget | null {
+  const path = payload.read_path;
+  const seq = payload.read_seq;
+  if (typeof path !== "string" || !/^\/api\/(channels|dms)\/[^/]+\/read$/.test(path)) return null;
+  if (typeof seq !== "number" || !Number.isInteger(seq) || seq <= 0) return null;
+  if (typeof payload.user_id !== "string" || !payload.user_id) return null;
+  return { path, seq, userID: payload.user_id };
+}
+
+// Marks the conversation read through the notified message without opening
+// the app. The cookies sent are whoever is signed in now, so it first checks
+// that is still the account the notification was for. The server tells every
+// open app about the new read marker, which clears its unread count.
+async function markRead(read: ReadTarget): Promise<void> {
+  try {
+    const me = await fetch("/api/me", { credentials: "same-origin", cache: "no-store" });
+    if (!me.ok) return;
+    const body = (await me.json()) as { user?: { id?: string } };
+    if (body.user?.id !== read.userID) return;
+    await fetch(read.path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-ClickClack-CSRF": "1",
+      },
+      body: JSON.stringify({ seq: read.seq }),
+    });
+  } catch {
+    return;
+  }
+  // Older notifications from the same conversation are read now too.
+  const shown = await worker.registration.getNotifications();
+  for (const notification of shown) {
+    const other = (notification.data as { read?: ReadTarget | null } | undefined)?.read;
+    if (other && other.path === read.path && other.seq <= read.seq) notification.close();
+  }
+  if (shown.every((n) => n.data?.read?.path === read.path && n.data.read.seq <= read.seq)) {
+    await worker.navigator.clearAppBadge?.().catch(() => {});
+  }
+}
 
 // The browser replaced or dropped this device's subscription on its own. The
 // worker never registers the replacement: it cannot know which account on this

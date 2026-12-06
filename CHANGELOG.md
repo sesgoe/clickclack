@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Mark a channel or direct message read from its push notification: Chrome shows a **Mark as read** button on the alert, which marks the conversation read through that message without opening the app.
 - Show the unread count in a browser tab: the title reads `(3) ClickClack`, the favicon gains a red dot, and an installed app's icon shows the count where the platform draws badges. A message that arrives in the open conversation while the tab is hidden counts until you come back.
 - Upload a profile photo from account settings: the app crops it square, shrinks it, and saves it as your avatar at once. Pasting a public image URL still works.
 - Send push notifications with high urgency, so Chrome for Android handles an alert at once instead of queueing it as a background job that a dozing phone delays.

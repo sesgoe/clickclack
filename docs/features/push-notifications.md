@@ -81,8 +81,12 @@ standard and work where the browser supports it.
 Each notification is a JSON payload under 3 KB, encrypted for one subscription:
 
 ```json
-{ "user_id": "usr_...", "title": "Ari in #general", "body": "the build is green", "tag": "clickclack:msg_...", "url": "/app/wsp_.../chn_..." }
+{ "user_id": "usr_...", "title": "Ari in #general", "body": "the build is green", "tag": "clickclack:msg_...", "url": "/app/wsp_.../chn_...", "read_path": "/api/channels/chn_.../read", "read_seq": 42 }
 ```
+
+`read_path` and `read_seq` are the conversation's read call and the message's sequence in it, for the
+**Mark as read** button ("Marking read from the notification", below). A thread reply has no sequence of
+its own in the conversation, so its payload leaves both out.
 
 The notification's `icon` is the app icon. Its `badge`, which Android shows in the status bar, is
 `/badge-96.png`: white on transparent, because Android draws a badge from its alpha channel and an opaque
@@ -316,3 +320,13 @@ Tapping an alert opens its channel or direct conversation; a reply opens its
 thread. An active app navigates in place. If an existing window is suspended
 or still starting, the worker falls back to opening the destination through
 its URL, so the alert does not resume an unrelated channel.
+
+## Marking read from the notification
+
+An alert for a channel or direct message carries a **Mark as read** button where the browser draws
+notification actions (Chrome on Android and desktop; Safari draws none, and its alert behaves as before).
+Tapping it opens nothing: the service worker checks that the account signed in on the browser is still the
+one the alert was for, then posts `{"seq": read_seq}` to `read_path` with the browser's session, as the app
+does when someone reads the conversation. The server tells every open app about the new read marker, so
+their unread counts clear. The worker also closes that conversation's older alerts and clears the app
+icon's badge when no other alert is left. A preview withheld for a changed account carries no button.

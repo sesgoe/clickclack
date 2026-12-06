@@ -22,6 +22,8 @@ type PushNotification struct {
 	MessageID     string
 	Tag           string
 	URL           string
+	ReadPath      string
+	ReadSeq       int64
 	Subscriptions []store.PushSubscriptionTarget
 }
 
@@ -68,6 +70,7 @@ func (s *Server) notifyMessageCreated(ctx context.Context, message store.Message
 			URL:           webPushURL(message),
 			Subscriptions: subscriptions,
 		}
+		notification.ReadPath, notification.ReadSeq = webPushRead(message)
 		if err := s.webPushNotifier.Notify(ctx, notification); err != nil {
 			log.Printf("web push notification failed for user %s: %v", recipient.UserID, err)
 		}
@@ -152,6 +155,23 @@ func webPushURL(message store.Message) string {
 		return "/app"
 	}
 	return "/app/" + url.PathEscape(message.WorkspaceID) + "/" + url.PathEscape(target)
+}
+
+// webPushRead names the read-marker call that marks the conversation read
+// through this message: the channel's or the DM's, at the message's sequence.
+// A thread reply has no conversation sequence of its own, so it gets none, and
+// its notification no "Mark as read" action.
+func webPushRead(message store.Message) (string, int64) {
+	if message.ParentMessageID != nil || message.ChannelSeq == nil || *message.ChannelSeq <= 0 {
+		return "", 0
+	}
+	if message.DirectConversationID != "" {
+		return "/api/dms/" + url.PathEscape(message.DirectConversationID) + "/read", *message.ChannelSeq
+	}
+	if message.ChannelID != "" {
+		return "/api/channels/" + url.PathEscape(message.ChannelID) + "/read", *message.ChannelSeq
+	}
+	return "", 0
 }
 
 func channelDisplayTitle(channel store.Channel) string {
