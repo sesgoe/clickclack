@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ClickClack">
+<!-- The two keycaps of favicon.svg as a silhouette. Android draws a notification's badge from its alpha
+     channel alone, so this is white on nothing; an opaque icon there shows as a white square. -->
+<rect x="5" y="11" width="25" height="25" rx="6" fill="#ffffff"/>
+<rect x="34" y="27" width="25" height="25" rx="6" fill="#ffffff"/>
+</svg>

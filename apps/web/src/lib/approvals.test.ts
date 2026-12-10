@@ -49,10 +49,7 @@ test("parseApprovalPrompt ignores ordinary messages", () => {
 });
 
 test("approvalCommand and approvalDecisionLabel format commands", () => {
-  assert.equal(
-    approvalCommand("plugin:123", "allow-once"),
-    "/approve plugin:123 allow-once",
-  );
+  assert.equal(approvalCommand("plugin:123", "allow-once"), "/approve plugin:123 allow-once");
   assert.equal(approvalDecisionLabel("allow-once"), "Allow once");
   assert.equal(approvalDecisionLabel("allow-always"), "Allow always");
   assert.equal(approvalDecisionLabel("deny"), "Deny");

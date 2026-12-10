@@ -20,8 +20,7 @@ const DECISION_LABELS: Record<ApprovalDecision, string> = {
   deny: "Deny",
 };
 
-const REPLY_LINE_RE =
-  /reply\s+with:\s*`?\/approve\s+([^\s`|]+)\s+([a-z-]+(?:\s*\|\s*[a-z-]+)*)`?/i;
+const REPLY_LINE_RE = /reply\s+with:\s*`?\/approve\s+([^\s`|]+)\s+([a-z-]+(?:\s*\|\s*[a-z-]+)*)`?/i;
 
 const EXPIRES_IN_RE = /expires\s+in:\s*(\d+)\s*(s|sec|secs|seconds|m|min|mins|minutes)\b/i;
 
@@ -108,7 +107,12 @@ export function collectApprovalResolutions(
     const lower = body.toLowerCase();
     if (lower.includes("expired") || lower.includes("timed out")) {
       resolutions.set(id, "expired");
-    } else if (lower.includes("denied") || lower.includes("rejected") || lower.includes("cancelled") || lower.includes("canceled")) {
+    } else if (
+      lower.includes("denied") ||
+      lower.includes("rejected") ||
+      lower.includes("cancelled") ||
+      lower.includes("canceled")
+    ) {
       resolutions.set(id, "denied");
     } else if (lower.includes("approved") || lower.includes("allowed")) {
       resolutions.set(id, "approved");
