@@ -25,13 +25,17 @@ PATCH /api/me
   "avatar_url": "https://example.com/avatar.png",
   "notification_settings": {
     "pushover_enabled": true,
-    "pushover_user_key": "uQiRzpo4DXghDmr9QzzfQu27cmVRsG"
+    "pushover_user_key": "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+    "default_channel_preference": "muted"
   }
 }
 ```
 
 `PATCH /api/me` returns `{ "user": ... }`. Omitted fields are unchanged, so a
 client can update a profile field, notifications, or appearance independently.
+`notification_settings.default_channel_preference` (`all`, `mentions`, or
+`muted`) is kept when left out; see
+[Channel notifications](channel-notifications.md#default-for-unset-rooms).
 Handles must be unique when set and must be 2-32 characters using letters,
 numbers, `_`, or `-`. Avatar URLs can be
 blank, an `http`/`https` URL, or the path of an uploaded photo (below). An

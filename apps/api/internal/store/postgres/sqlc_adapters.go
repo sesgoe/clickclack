@@ -105,8 +105,9 @@ func storeUserFromGetUser(row storedb.GetUserRow) store.User {
 func storeUserFromGetSessionUser(row storedb.GetSessionUserRow) store.User {
 	user := storeUserFromDB(row.ID, row.Kind, row.OwnerUserID, row.DisplayName, row.Handle, row.AvatarUrl, row.CreatedAt)
 	user.NotificationSettings = &store.NotificationSettings{
-		PushoverEnabled: row.PushoverEnabled != 0,
-		PushoverUserKey: row.PushoverUserKey,
+		PushoverEnabled:          row.PushoverEnabled != 0,
+		PushoverUserKey:          row.PushoverUserKey,
+		DefaultChannelPreference: row.DefaultChannelPreference,
 	}
 	return user
 }
@@ -241,8 +242,9 @@ func storeChannelFromListChannels(row storedb.ListChannelsRow) store.Channel {
 
 func storeNotificationSettingsFromDB(row storedb.GetNotificationSettingsRow) store.NotificationSettings {
 	return store.NotificationSettings{
-		PushoverEnabled: row.PushoverEnabled == 1,
-		PushoverUserKey: row.PushoverUserKey,
+		PushoverEnabled:          row.PushoverEnabled == 1,
+		PushoverUserKey:          row.PushoverUserKey,
+		DefaultChannelPreference: row.DefaultChannelPreference,
 	}
 }
 

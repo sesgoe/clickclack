@@ -242,6 +242,21 @@ type User struct {
 type NotificationSettings struct {
 	PushoverEnabled bool   `json:"pushover_enabled"`
 	PushoverUserKey string `json:"pushover_user_key"`
+	// DefaultChannelPreference applies to every channel the user has no
+	// explicit channel_notification_settings row for, including channels
+	// created later. Reads always fill it (ChannelNotifyAll without a stored
+	// value); an update that leaves it empty keeps the stored value, so a
+	// client that only knows the Pushover fields cannot reset it.
+	DefaultChannelPreference string `json:"default_channel_preference,omitempty"`
+}
+
+// ChannelNotificationSetting is one explicit per-channel preference a user
+// has stored, as listed for operators.
+type ChannelNotificationSetting struct {
+	ChannelID   string `json:"channel_id"`
+	ChannelName string `json:"channel_name"`
+	Preference  string `json:"preference"`
+	UpdatedAt   string `json:"updated_at"`
 }
 
 type UpdateNotificationSettingsInput struct {
@@ -1319,6 +1334,8 @@ type Store interface {
 	PrunePushSubscriptions(ctx context.Context, currentKeyID string, now time.Time) (PushPruneResult, error)
 	UpsertChannelNotificationSettings(ctx context.Context, input ChannelNotificationInput) error
 	GetChannelNotificationPreference(ctx context.Context, channelID, userID string) (string, error)
+	SetDefaultChannelNotificationPreference(ctx context.Context, userID, preference string) error
+	ListChannelNotificationSettings(ctx context.Context, userID string) ([]ChannelNotificationSetting, error)
 	AddWorkspaceMember(ctx context.Context, workspaceID, userID, role string) error
 	AddWorkspaceMemberByActor(ctx context.Context, input AddWorkspaceMemberInput) (AddWorkspaceMemberResult, error)
 	EnsureDefaultWorkspaceMember(ctx context.Context, userID string) (Workspace, error)

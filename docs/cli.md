@@ -17,7 +17,7 @@ clickclack <command> [flags]
 Commands:
   serve      run the HTTP/WebSocket server (default if no command given)
   migrate    apply embedded SQL migrations
-  admin      bootstrap, FakeCo seed, user create, member add, invite create, bot create, events prune, magic-link create, webpush keygen
+  admin      bootstrap, FakeCo seed, user create, user set-password, user notifications, member add, invite create, bot create, events prune, magic-link create, webpush keygen
   backup     write a SQLite backup file
   export     write a JSON dump to a file or stdout
   version    print the binary version
@@ -157,6 +157,31 @@ server with `--password-auth`; see [Auth](features/auth.md).
 Use this to hand out a temporary password. The account owner replaces it from
 the app's account settings, which never routes the new secret through an
 operator.
+
+### `admin user notifications`
+
+```sh
+clickclack admin user notifications (--user usr_... | --email EMAIL_OR_HANDLE) \
+  [--default all|mentions|muted] [--channel chn_... --preference all|mentions|muted]...
+```
+
+Sets another user's channel notification preferences, for someone who won't
+open the settings page. `--default` is the preference for every channel they
+have not set themselves, including channels created later; each
+`--channel`/`--preference` pair sets one channel explicitly, and explicit
+settings win over the default. The pairs repeat. Every value is checked before
+anything is written.
+
+It ends by printing the user's default and each explicit channel setting, so
+running it with no setting flags only shows them:
+
+```text
+user=usr_... name="Laura" default=muted
+channel=chn_... name="laundry" preference=all
+```
+
+`--email` also accepts a handle. See
+[Channel notifications](features/channel-notifications.md#default-for-unset-rooms).
 
 ### `admin webpush keygen`
 

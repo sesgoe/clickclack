@@ -1393,10 +1393,12 @@ func (q *Queries) GetChannelByRouteIDAndWorkspace(ctx context.Context, arg GetCh
 }
 
 const getChannelNotificationPreference = `-- name: GetChannelNotificationPreference :one
-SELECT preference
-FROM channel_notification_settings
-WHERE channel_id = $1
-  AND user_id = $2
+SELECT CAST(COALESCE(cns.preference, uns.default_channel_preference, 'all') AS TEXT) AS preference
+FROM users u
+LEFT JOIN user_notification_settings uns ON uns.user_id = u.id
+LEFT JOIN channel_notification_settings cns
+  ON cns.channel_id = $1 AND cns.user_id = u.id
+WHERE u.id = $2
 `
 
 type GetChannelNotificationPreferenceParams struct {
@@ -1760,20 +1762,21 @@ func (q *Queries) GetMessageIDByAuthorNonce(ctx context.Context, arg GetMessageI
 }
 
 const getNotificationSettings = `-- name: GetNotificationSettings :one
-SELECT pushover_enabled, pushover_user_key
+SELECT pushover_enabled, pushover_user_key, default_channel_preference
 FROM user_notification_settings
 WHERE user_id = $1
 `
 
 type GetNotificationSettingsRow struct {
-	PushoverEnabled int64  `json:"pushover_enabled"`
-	PushoverUserKey string `json:"pushover_user_key"`
+	PushoverEnabled          int64  `json:"pushover_enabled"`
+	PushoverUserKey          string `json:"pushover_user_key"`
+	DefaultChannelPreference string `json:"default_channel_preference"`
 }
 
 func (q *Queries) GetNotificationSettings(ctx context.Context, userID string) (GetNotificationSettingsRow, error) {
 	row := q.db.QueryRowContext(ctx, getNotificationSettings, userID)
 	var i GetNotificationSettingsRow
-	err := row.Scan(&i.PushoverEnabled, &i.PushoverUserKey)
+	err := row.Scan(&i.PushoverEnabled, &i.PushoverUserKey, &i.DefaultChannelPreference)
 	return i, err
 }
 
@@ -1892,7 +1895,8 @@ func (q *Queries) GetPushSubscriptionDelivery(ctx context.Context, arg GetPushSu
 const getSessionUser = `-- name: GetSessionUser :one
 SELECT u.id, u.kind, u.owner_user_id, u.display_name, u.handle, u.avatar_url, u.created_at, s.expires_at AS session_expires_at,
        COALESCE(uns.pushover_enabled, 0) AS pushover_enabled,
-       COALESCE(uns.pushover_user_key, '') AS pushover_user_key
+       COALESCE(uns.pushover_user_key, '') AS pushover_user_key,
+       CAST(COALESCE(uns.default_channel_preference, 'all') AS TEXT) AS default_channel_preference
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 LEFT JOIN user_notification_settings uns ON uns.user_id = u.id
@@ -1901,16 +1905,17 @@ WHERE s.token_hash = $1
 `
 
 type GetSessionUserRow struct {
-	ID               string         `json:"id"`
-	Kind             string         `json:"kind"`
-	OwnerUserID      sql.NullString `json:"owner_user_id"`
-	DisplayName      string         `json:"display_name"`
-	Handle           string         `json:"handle"`
-	AvatarUrl        string         `json:"avatar_url"`
-	CreatedAt        string         `json:"created_at"`
-	SessionExpiresAt string         `json:"session_expires_at"`
-	PushoverEnabled  int64          `json:"pushover_enabled"`
-	PushoverUserKey  string         `json:"pushover_user_key"`
+	ID                       string         `json:"id"`
+	Kind                     string         `json:"kind"`
+	OwnerUserID              sql.NullString `json:"owner_user_id"`
+	DisplayName              string         `json:"display_name"`
+	Handle                   string         `json:"handle"`
+	AvatarUrl                string         `json:"avatar_url"`
+	CreatedAt                string         `json:"created_at"`
+	SessionExpiresAt         string         `json:"session_expires_at"`
+	PushoverEnabled          int64          `json:"pushover_enabled"`
+	PushoverUserKey          string         `json:"pushover_user_key"`
+	DefaultChannelPreference string         `json:"default_channel_preference"`
 }
 
 func (q *Queries) GetSessionUser(ctx context.Context, tokenHash string) (GetSessionUserRow, error) {
@@ -1927,6 +1932,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash string) (GetSess
 		&i.SessionExpiresAt,
 		&i.PushoverEnabled,
 		&i.PushoverUserKey,
+		&i.DefaultChannelPreference,
 	)
 	return i, err
 }
@@ -3606,6 +3612,49 @@ func (q *Queries) ListChannelMembers(ctx context.Context, channelID string) ([]s
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChannelNotificationSettingsForUser = `-- name: ListChannelNotificationSettingsForUser :many
+SELECT cns.channel_id, c.name AS channel_name, cns.preference, cns.updated_at
+FROM channel_notification_settings cns
+JOIN channels c ON c.id = cns.channel_id
+WHERE cns.user_id = $1
+ORDER BY c.name, cns.channel_id
+`
+
+type ListChannelNotificationSettingsForUserRow struct {
+	ChannelID   string `json:"channel_id"`
+	ChannelName string `json:"channel_name"`
+	Preference  string `json:"preference"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+func (q *Queries) ListChannelNotificationSettingsForUser(ctx context.Context, userID string) ([]ListChannelNotificationSettingsForUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChannelNotificationSettingsForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChannelNotificationSettingsForUserRow
+	for rows.Next() {
+		var i ListChannelNotificationSettingsForUserRow
+		if err := rows.Scan(
+			&i.ChannelID,
+			&i.ChannelName,
+			&i.Preference,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -5424,7 +5473,7 @@ func (q *Queries) ListWorkspaceMembersForModeration(ctx context.Context, workspa
 const listWorkspacePushNotificationRecipients = `-- name: ListWorkspacePushNotificationRecipients :many
 SELECT u.id AS user_id, u.display_name,
        CASE WHEN COALESCE(uns.pushover_enabled, 0) = 1 THEN COALESCE(uns.pushover_user_key, '') ELSE '' END AS pushover_user_key,
-       COALESCE(cns.preference, 'all') AS notification_preference,
+       CAST(COALESCE(cns.preference, uns.default_channel_preference, 'all') AS TEXT) AS notification_preference,
        EXISTS (SELECT 1 FROM user_push_subscriptions ups WHERE ups.user_id = u.id) AS has_push_subscription
 FROM workspace_members wm
 JOIN users u ON u.id = wm.user_id
@@ -7067,6 +7116,23 @@ func (q *Queries) UpsertChannelRead(ctx context.Context, arg UpsertChannelReadPa
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertDefaultChannelNotificationPreference = `-- name: UpsertDefaultChannelNotificationPreference :exec
+INSERT INTO user_notification_settings (user_id, default_channel_preference)
+VALUES ($1, $2)
+ON CONFLICT(user_id) DO UPDATE SET
+  default_channel_preference = excluded.default_channel_preference
+`
+
+type UpsertDefaultChannelNotificationPreferenceParams struct {
+	UserID                   string `json:"user_id"`
+	DefaultChannelPreference string `json:"default_channel_preference"`
+}
+
+func (q *Queries) UpsertDefaultChannelNotificationPreference(ctx context.Context, arg UpsertDefaultChannelNotificationPreferenceParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDefaultChannelNotificationPreference, arg.UserID, arg.DefaultChannelPreference)
+	return err
 }
 
 const upsertDirectRead = `-- name: UpsertDirectRead :execrows

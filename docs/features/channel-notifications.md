@@ -8,12 +8,37 @@ read_when:
 
 Each channel member can choose one notification preference:
 
-- `all` delivers alerts for every message and is the compatibility default.
+- `all` delivers alerts for every message.
 - `mentions` delivers alerts only when the event's `mentioned_user_ids` includes the member.
 - `muted` suppresses alerts.
 
 The preference applies to Pushover, [web push](push-notifications.md), and browser or
 desktop realtime alerts. Direct-message notifications are unchanged.
+
+## Default for unset rooms
+
+A channel the member never set follows the member's default channel preference, stored as
+`default_channel_preference` on `user_notification_settings`. It is `all` unless changed, so a member
+who never touches it hears every room. It covers channels created later too, including ones a bot
+creates, and a channel's own setting always wins over it. A household member who should hear only
+the rooms set up for her gets `muted` as the default and `all` on those rooms.
+
+The member changes it in **Settings > Notifications > New and unset rooms**, or through
+`PATCH /api/me` with `notification_settings.default_channel_preference`. Leaving the field out of
+that PATCH keeps the stored value. `GET /api/me` always reports it, and
+`GET /api/channels/{channel_id}/notification-settings` returns the default for a channel with no
+setting of its own, so clients need no fallback of their own.
+
+An operator sets it for someone who won't open settings, together with any per-channel settings, from
+the server host:
+
+```sh
+clickclack admin user notifications --email laura@example.com --default muted \
+  --channel chn_... --preference all --channel chn_... --preference all
+clickclack admin user notifications --email laura@example.com   # show the default and every explicit row
+```
+
+See [CLI](../cli.md#admin-user-notifications).
 
 ## Opening a conversation reads it
 

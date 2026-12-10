@@ -432,9 +432,10 @@ type UserAppearancePreference struct {
 }
 
 type UserNotificationSetting struct {
-	UserID          string `json:"user_id"`
-	PushoverEnabled int64  `json:"pushover_enabled"`
-	PushoverUserKey string `json:"pushover_user_key"`
+	UserID                   string `json:"user_id"`
+	PushoverEnabled          int64  `json:"pushover_enabled"`
+	PushoverUserKey          string `json:"pushover_user_key"`
+	DefaultChannelPreference string `json:"default_channel_preference"`
 }
 
 type UserPassword struct {
