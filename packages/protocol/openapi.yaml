@@ -3085,6 +3085,11 @@ components:
         kind:
           type: string
           default: public
+        member_ids:
+          type: array
+          items:
+            type: string
+          description: Optional workspace member IDs to include when creating a private channel.
         external_managed:
           type: boolean
         external_ref:

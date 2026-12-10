@@ -943,6 +943,7 @@ type CreateChannelInput struct {
 	DisplayTitle    string
 	Kind            string
 	UserID          string
+	MemberIDs       []string
 	ExternalManaged bool
 	ExternalRef     string
 	ExternalURL     string

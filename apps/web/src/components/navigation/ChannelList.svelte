@@ -372,7 +372,16 @@
         onSelectChannel(channel.id);
       }}
     >
-      <span class="hash">#</span>
+      {#if channel.kind === "private"}
+        <span class="hash channel-lock" aria-label="Private channel" title="Private channel">
+          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </span>
+      {:else}
+        <span class="hash">#</span>
+      {/if}
       <span class="nav-label">{channelDisplayTitle(channel)}</span>
       {#if channel.external_managed}
         <span class="managed-channel-marker" title="Externally managed" aria-label="Externally managed">

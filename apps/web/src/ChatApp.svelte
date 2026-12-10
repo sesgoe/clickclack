@@ -77,7 +77,7 @@
   import { workspaceSettingsPath, type AccountSettingsSectionId } from "./lib/settings";
   import { respondingAgentNames } from "./lib/agent-responding";
   import { listAllWorkspaceMembers, memberLoadErrorMessage } from "./lib/workspace-members";
-  import type { Channel, ChannelNotificationPreference, DirectConversation, MemberModeration, Message, MessagePage, RealtimeEvent, RouteTarget, SearchResult, SearchScope, SearchSession, SlashCommand, ThreadPage, Topic, Upload, User, Workspace, WorkspaceBotCommand } from "./lib/types";
+  import type { Channel, ChannelNotificationPreference, DirectConversation, MemberModeration, Message, MessagePage, RealtimeEvent, RouteTarget, SearchResult, SearchScope, SearchSession, SlashCommand, ThreadPage, Topic, Upload, User, Workspace, WorkspaceBotCommand, WorkspaceMember } from "./lib/types";
   import { dispatchSlashCommand, findRegisteredCommand, listBotCommands, splitSlashDraft } from "./lib/commands";
 
   const LIVE_EDGE_TOLERANCE_PX = 96;
@@ -131,7 +131,9 @@
   let pinnedMessageIDs = new Set<string>();
   let pinnedMessagesLoadSerial = 0;
   let moderationMembers: MemberModeration[] = [];
+  let workspaceMembersList: WorkspaceMember[] = [];
   let workspaceMemberUsers: User[] = [];
+  let workspaceMembersLoading = false;
   let slashCommands: SlashCommand[] = [];
   let botCommands: WorkspaceBotCommand[] = [];
   // Local-only feedback for slash dispatch: Slack-style ephemeral responses
@@ -150,6 +152,7 @@
   let messageBody = "";
   let workspaceName = "";
   let channelName = "";
+  let channelKind: "public" | "private" = "public";
   let directMemberID = "";
   let createPending: "workspace" | "channel" | "direct" | null = null;
   let workspaceCreateError = "";
@@ -552,6 +555,33 @@
     if (!canManageSelectedChannel) return;
     channelSettingsError = "";
     channelSettingsOpen = true;
+    if (currentWorkspaceRole === "owner") void loadWorkspaceMembers();
+  }
+
+  async function setSelectedChannelAudience(
+    restricted: boolean,
+    memberUserIDs: string[],
+    nextKind?: "public" | "private",
+  ) {
+    const channel = selectedChannel;
+    if (!channel || currentWorkspaceRole !== "owner") return null;
+    const data = await api<{ audience: { restricted: boolean; member_user_ids: string[] } }>(
+      `/api/channels/${channel.id}/audience`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ restricted, member_user_ids: memberUserIDs }),
+      },
+    );
+    if (nextKind && nextKind !== channel.kind) {
+      const updated = await api<{ channel: Channel }>(`/api/channels/${channel.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ kind: nextKind }),
+      });
+      channels = channels.map((candidate) =>
+        candidate.id === updated.channel.id ? updated.channel : candidate,
+      );
+    }
+    return data.audience;
   }
 
   async function setSelectedChannelArchived(archived: boolean) {
@@ -997,6 +1027,7 @@
 
   function openCreateChannel() {
     resetCreateActions();
+    channelKind = "public";
     showCreateChannel = true;
   }
 
@@ -1141,18 +1172,25 @@
     workspaceMembersAbort = controller;
     workspaceMembersError = "";
     if (!workspaceID) {
+      workspaceMembersList = [];
       workspaceMemberUsers = [];
+      workspaceMembersLoading = false;
       return;
     }
+    workspaceMembersLoading = true;
     try {
       const members = await listAllWorkspaceMembers({ workspaceID, limit: 100, signal: controller.signal });
       if (serial !== workspaceMembersLoadSerial || workspaceID !== selectedWorkspaceID) return;
+      workspaceMembersList = members;
       workspaceMemberUsers = members.map((member) => member.user);
     } catch (error) {
       if (!controller.signal.aborted && serial === workspaceMembersLoadSerial && workspaceID === selectedWorkspaceID) {
+        workspaceMembersList = [];
         workspaceMemberUsers = [];
         workspaceMembersError = memberLoadErrorMessage(error);
       }
+    } finally {
+      if (serial === workspaceMembersLoadSerial) workspaceMembersLoading = false;
     }
   }
 
@@ -1222,13 +1260,14 @@
     try {
       const data = await api<{ channel: Channel }>(`/api/workspaces/${workspaceID}/channels`, {
         method: "POST",
-        body: JSON.stringify({ name: channelName, kind: "public" })
+        body: JSON.stringify({ name: channelName, kind: channelKind })
       });
       if (workspaceID === selectedWorkspaceID && !channels.some((channel) => channel.id === data.channel.id)) {
         channels = [...channels, data.channel];
       }
       if (!isCurrent()) return;
       channelName = "";
+      channelKind = "public";
       showCreateChannel = false;
       await navigateToApp(workspaceID, data.channel.id);
     } catch (error) {
@@ -4463,16 +4502,23 @@
     channel={selectedChannel}
     saving={channelSettingsSaving}
     error={channelSettingsError}
+    canManageAudience={currentWorkspaceRole === "owner"}
+    currentUserID={user?.id}
+    workspaceMembers={workspaceMembersList}
+    {workspaceMembersLoading}
     onClose={closeModal}
     onArchivedChange={(archived) => void setSelectedChannelArchived(archived)}
+    onAudienceChange={setSelectedChannelAudience}
   />
 {/if}
 {#if showCreateChannel}
   <CreateChannelModal
     {channelName}
+    {channelKind}
     pending={createPending === "channel"}
     error={channelCreateError}
     onChannelName={(value) => (channelName = value)}
+    onChannelKind={(value) => (channelKind = value)}
     onClose={closeModal}
     onCreate={() => void createChannel()}
   />

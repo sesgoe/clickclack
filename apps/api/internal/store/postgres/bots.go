@@ -275,6 +275,9 @@ func (s *Store) CreateBot(ctx context.Context, input store.CreateBotInput) (stor
 	}); err != nil {
 		return store.User{}, store.BotToken{}, err
 	}
+	if err := addBotToRestrictedChannelsTx(ctx, tx, workspaceID, bot.ID); err != nil {
+		return store.User{}, store.BotToken{}, err
+	}
 	if input.SkipInitialToken {
 		if setupNonce != "" {
 			if err := qtx.InsertBotSetupRequest(ctx, storedb.InsertBotSetupRequestParams{

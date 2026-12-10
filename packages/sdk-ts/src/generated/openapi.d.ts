@@ -1909,6 +1909,8 @@ export interface components {
       display_title?: string;
       /** @default public */
       kind: string;
+      /** @description Optional workspace member IDs to include when creating a private channel. */
+      member_ids?: string[];
       external_managed?: boolean;
       /** @description Opaque identity in the external managing system. */
       external_ref?: string;

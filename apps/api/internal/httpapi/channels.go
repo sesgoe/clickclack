@@ -41,13 +41,14 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name            string `json:"name"`
-		DisplayTitle    string `json:"display_title"`
-		Kind            string `json:"kind"`
-		ExternalManaged bool   `json:"external_managed"`
-		ExternalRef     string `json:"external_ref"`
-		ExternalURL     string `json:"external_url"`
-		SidebarSection  string `json:"sidebar_section"`
+		Name            string   `json:"name"`
+		DisplayTitle    string   `json:"display_title"`
+		Kind            string   `json:"kind"`
+		MemberIDs       []string `json:"member_ids"`
+		ExternalManaged bool     `json:"external_managed"`
+		ExternalRef     string   `json:"external_ref"`
+		ExternalURL     string   `json:"external_url"`
+		SidebarSection  string   `json:"sidebar_section"`
 	}
 	if err := readJSON(w, r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -59,6 +60,7 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) {
 		DisplayTitle:    body.DisplayTitle,
 		Kind:            body.Kind,
 		UserID:          act.user.ID,
+		MemberIDs:       body.MemberIDs,
 		ExternalManaged: body.ExternalManaged,
 		ExternalRef:     body.ExternalRef,
 		ExternalURL:     body.ExternalURL,
