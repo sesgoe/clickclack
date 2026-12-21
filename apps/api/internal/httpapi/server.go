@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -37,6 +38,7 @@ type Server struct {
 	webPushNotifier       PushNotifier
 	webPushPublicKey      string
 	webPushKeyID          string
+	webPushLinks          map[string]string
 	metrics               *metricsRegistry
 	accessLog             AccessLogMode
 	build                 buildMetadata
@@ -106,6 +108,7 @@ type Options struct {
 	PushNotifier        PushNotifier
 	WebPushNotifier     PushNotifier
 	WebPushPublicKey    string
+	WebPushLinks        map[string]string
 	MetricsEnabled      bool
 	AccessLog           AccessLogMode
 	Environment         string
@@ -151,6 +154,7 @@ func New(st store.Store, hub *realtime.Hub, options Options) *Server {
 		webPushNotifier:       options.WebPushNotifier,
 		webPushPublicKey:      strings.TrimSpace(options.WebPushPublicKey),
 		webPushKeyID:          webPushKeyID(options.WebPushPublicKey),
+		webPushLinks:          maps.Clone(options.WebPushLinks),
 		metrics:               metrics,
 		accessLog:             options.AccessLog,
 		setupCodeClaimLimiter: newSlidingWindowLimiter(setupCodeClaimLimit, setupCodeClaimWindow),

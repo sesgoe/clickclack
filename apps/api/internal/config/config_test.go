@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -292,6 +293,57 @@ func TestValidateServeRejectsBadHomeLink(t *testing.T) {
 	}
 	if cfg.HomeURL != "https://mfs.example.com" || cfg.HomeLabel != "MFS" {
 		t.Fatalf("expected trimmed home link, got url=%q label=%q", cfg.HomeURL, cfg.HomeLabel)
+	}
+}
+
+func TestWebPushChannelLinks(t *testing.T) {
+	t.Setenv("CLICKCLACK_WEBPUSH_CHANNEL_LINKS",
+		" chn_one=https://dashboard.example.com/requests?tab=a,b&next=c=d\n\tchn_two=https://other.example.com ")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.ValidateServe(); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"chn_one": "https://dashboard.example.com/requests?tab=a,b&next=c=d",
+		"chn_two": "https://other.example.com",
+	}
+	if !maps.Equal(cfg.WebPushChannelLinks, want) {
+		t.Fatalf("got %#v, want %#v", cfg.WebPushChannelLinks, want)
+	}
+
+	for name, value := range map[string]string{
+		"no separator":   "chn_one",
+		"repeated":       "chn_one=https://a.example.com chn_one=https://b.example.com",
+		"not a channel":  "approvals=https://a.example.com",
+		"empty id":       "=https://a.example.com",
+		"http":           "chn_one=http://a.example.com",
+		"no scheme":      "chn_one=a.example.com/requests",
+		"app path":       "chn_one=/app",
+		"javascript":     "chn_one=javascript:alert(1)",
+		"credentials":    "chn_one=https://user:password@a.example.com",
+		"no host":        "chn_one=https:///requests",
+		"backslash host": "chn_one=https://good.example.com\\@evil.example.com",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CLICKCLACK_WEBPUSH_CHANNEL_LINKS", value)
+			cfg, err := Load("")
+			if err == nil {
+				err = cfg.ValidateServe()
+			}
+			if err == nil || !strings.Contains(err.Error(), "CLICKCLACK_WEBPUSH_CHANNEL_LINKS") {
+				t.Fatalf("expected a channel links error, got %v with %#v", err, cfg.WebPushChannelLinks)
+			}
+		})
+	}
+
+	// The config file's map takes the same checks, control characters included.
+	fileCfg := Defaults()
+	fileCfg.WebPushChannelLinks = map[string]string{"chn_one": "https://a.example.com/\tb"}
+	if err := fileCfg.ValidateServe(); err == nil {
+		t.Fatal("expected a control character in a link to fail")
 	}
 }
 

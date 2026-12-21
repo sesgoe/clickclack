@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/openclaw/clickclack/apps/api/internal/authpolicy"
@@ -47,6 +48,10 @@ type Config struct {
 	R2AccessKeyID          string   `json:"r2_access_key_id"`
 	R2SecretAccessKey      string   `json:"r2_secret_access_key"`
 	R2Endpoint             string   `json:"r2_endpoint"`
+
+	// WebPushChannelLinks maps a channel id to the outside page a tap on that
+	// channel's notifications opens instead of the conversation.
+	WebPushChannelLinks map[string]string `json:"webpush_channel_links"`
 }
 
 func Defaults() Config {
@@ -165,6 +170,13 @@ func Load(path string) (Config, error) {
 	}
 	if env := os.Getenv("CLICKCLACK_WEBPUSH_SUBJECT"); env != "" {
 		cfg.WebPushSubject = env
+	}
+	if env := os.Getenv("CLICKCLACK_WEBPUSH_CHANNEL_LINKS"); env != "" {
+		links, err := ParseWebPushChannelLinks(env)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.WebPushChannelLinks = links
 	}
 	if env := os.Getenv("CLICKCLACK_R2_ACCOUNT_ID"); env != "" {
 		cfg.R2AccountID = env
@@ -290,7 +302,62 @@ func normalizeWebPush(c *Config, publicURL string) error {
 		}
 	}
 	c.WebPushSubject = subject
+	links, err := normalizeWebPushChannelLinks(c.WebPushChannelLinks)
+	if err != nil {
+		return err
+	}
+	c.WebPushChannelLinks = links
 	return nil
+}
+
+// ParseWebPushChannelLinks parses CLICKCLACK_WEBPUSH_CHANNEL_LINKS: entries
+// of `<channel id>=<https URL>` separated by whitespace. A URL may hold `=`
+// and `,`, so only the first `=` splits an entry and a comma separates nothing.
+func ParseWebPushChannelLinks(value string) (map[string]string, error) {
+	links := map[string]string{}
+	for _, entry := range strings.Fields(value) {
+		channelID, link, found := strings.Cut(entry, "=")
+		if !found {
+			return nil, fmt.Errorf("CLICKCLACK_WEBPUSH_CHANNEL_LINKS entry %q must be <channel id>=<https URL>", entry)
+		}
+		if _, repeated := links[channelID]; repeated {
+			return nil, fmt.Errorf("CLICKCLACK_WEBPUSH_CHANNEL_LINKS names channel %q twice", channelID)
+		}
+		links[channelID] = link
+	}
+	return links, nil
+}
+
+// normalizeWebPushChannelLinks keeps only links a notification tap can safely
+// open: a channel's storage id, and an absolute https URL without credentials.
+// Startup fails on anything else, so a typo is never a tap that silently opens
+// the chat, or a page nobody chose.
+func normalizeWebPushChannelLinks(links map[string]string) (map[string]string, error) {
+	if len(links) == 0 {
+		return nil, nil
+	}
+	normalized := make(map[string]string, len(links))
+	for rawID, rawLink := range links {
+		channelID := strings.TrimSpace(rawID)
+		if !strings.HasPrefix(channelID, "chn_") || strings.ContainsFunc(channelID, unicode.IsSpace) {
+			return nil, fmt.Errorf("CLICKCLACK_WEBPUSH_CHANNEL_LINKS: %q is not a channel id (chn_...)", rawID)
+		}
+		// Browsers treat backslashes as slashes and strip tabs/newlines before
+		// parsing URLs, so a link holding either may open somewhere else.
+		if strings.ContainsFunc(rawLink, func(r rune) bool { return r <= 0x1f || r == 0x7f || r == '\\' }) {
+			return nil, fmt.Errorf("CLICKCLACK_WEBPUSH_CHANNEL_LINKS: the link for %s must not contain control characters or backslashes", channelID)
+		}
+		link := strings.TrimSpace(rawLink)
+		parsed, err := url.Parse(link)
+		if err != nil || parsed.Scheme != "https" || parsed.Opaque != "" || parsed.User != nil || parsed.Hostname() == "" {
+			return nil, fmt.Errorf("CLICKCLACK_WEBPUSH_CHANNEL_LINKS: the link for %s must be an absolute https URL without credentials", channelID)
+		}
+		if _, repeated := normalized[channelID]; repeated {
+			return nil, fmt.Errorf("CLICKCLACK_WEBPUSH_CHANNEL_LINKS names channel %q twice", channelID)
+		}
+		normalized[channelID] = link
+	}
+	return normalized, nil
 }
 
 // ParseEmbedFrameAncestors parses the comma- or whitespace-separated format

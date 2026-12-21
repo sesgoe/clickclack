@@ -161,6 +161,7 @@ func (n *WebPushNotifier) Notify(_ context.Context, notification PushNotificatio
 		URL:      notification.URL,
 		ReadPath: notification.ReadPath,
 		ReadSeq:  notification.ReadSeq,
+		OpenURL:  notification.OpenURL,
 	}
 	dropped := 0
 	for _, subscription := range notification.Subscriptions {

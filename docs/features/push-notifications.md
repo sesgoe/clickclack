@@ -88,6 +88,9 @@ Each notification is a JSON payload under 3 KB, encrypted for one subscription:
 **Mark as read** button ("Marking read from the notification", below). A thread reply has no sequence of
 its own in the conversation, so its payload leaves both out.
 
+A push for a channel the operator gave an outside page also carries `"open_url": "https://..."`
+("Opening an outside page instead", below); every other push leaves the field out.
+
 The notification's `icon` is the app icon. Its `badge`, which Android shows in the status bar, is
 `/badge-96.png`: white on transparent, because Android draws a badge from its alpha channel and an opaque
 icon there shows as a white square. `apps/web/static/badge.svg` is its source
@@ -320,6 +323,46 @@ Tapping an alert opens its channel or direct conversation; a reply opens its
 thread. An active app navigates in place. If an existing window is suspended
 or still starting, the worker falls back to opening the destination through
 its URL, so the alert does not resume an unrelated channel.
+
+## Opening an outside page instead
+
+Some channels only announce that something is waiting on another page: an approvals dashboard, a
+status board. The server's operator can make a tap on such a channel's notifications open that page
+directly, instead of the conversation:
+
+```sh
+CLICKCLACK_WEBPUSH_CHANNEL_LINKS="chn_01abc...=https://dashboard.example.com/requests"
+```
+
+Each entry is `<channel id>=<https URL>`, entries separated by whitespace; the config file key is
+`webpush_channel_links`, an object from channel id to URL. The id is the channel's storage id
+(`chn_...`), not its name. Startup fails on an entry that is not a channel id and an absolute `https`
+URL without credentials, and logs one line per link it will use.
+
+**Who can set where a tap goes: only whoever can change the server's configuration and restart it.**
+There is no API, no admin command and no setting in the app for it, on purpose. The page is looked up
+by the channel's id when a push is built; it is never read from a message, a channel name or topic,
+or anything else a member or a bot can write. So someone who can post in the channel, a bot included,
+cannot send its readers anywhere: a link in a message is only ever text in the notification's body.
+A channel that is deleted and made again has a new id and no link, so its taps open the app.
+
+What a linked channel's notification does:
+
+- A tap on its body opens the page in the browser and marks the channel read through the notified
+  message, as **Mark as read** does, since the person may never open the channel. Replies in the
+  channel's threads open the same page; a thread reply carries no read call, so it marks nothing.
+- Each tap opens a new browser tab or window: a service worker cannot see, or reuse, a tab on another
+  site.
+- The **Mark as read** button is unchanged and opens nothing.
+- The service worker applies its own check and opens only an absolute `https` page without
+  credentials. If the push names anything else, or the browser refuses to open the page, the tap
+  opens the conversation.
+- A preview withheld because the browser is signed in to a different account carries no page: its
+  tap opens the app.
+- Only pushes change. The alert an open browser tab shows for the same message still opens the
+  conversation, and so does the desktop app's.
+
+Who is notified does not change: the link is added to pushes that were already going to be sent.
 
 ## Marking read from the notification
 

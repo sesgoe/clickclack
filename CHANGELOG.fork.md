@@ -23,6 +23,14 @@ conflicts on every rebase.
 
 ## Releases
 
+### `v0.10.0-ses.2`
+
+- **A channel's push notifications can open an outside page.** The operator maps a channel id to an
+  `https` page in `CLICKCLACK_WEBPUSH_CHANNEL_LINKS` (config key `webpush_channel_links`); a tap on a
+  push from that channel opens the page and marks the channel read, instead of opening the
+  conversation. Only the server's configuration sets the page: nothing in a message, and no API, can.
+  `docs/features/push-notifications.md`, "Opening an outside page instead".
+
 ### `v0.10.0-ses.1` (rebased onto upstream `v0.10.0`)
 
 - Rebased onto upstream `v0.10.0` (personal message/thread follow-ups `#347` and

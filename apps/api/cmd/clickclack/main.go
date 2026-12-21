@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -163,6 +165,9 @@ func serve(args []string) error {
 		defer notifier.Close()
 		webPushNotifier = notifier
 		log.Printf("web push enabled: application server key %s", webpush.KeyFingerprint(cfg.WebPushVAPIDPublicKey))
+		for _, channelID := range slices.Sorted(maps.Keys(cfg.WebPushChannelLinks)) {
+			log.Printf("web push: a tap on a notification from channel %s opens %s", channelID, cfg.WebPushChannelLinks[channelID])
+		}
 	}
 	log.Printf("ClickClack listening on %s", displayURL(cfg.Addr))
 	server := httpapi.New(st, realtime.NewHub(), httpapi.Options{
@@ -190,6 +195,7 @@ func serve(args []string) error {
 		PushNotifier:     pushNotifier,
 		WebPushNotifier:  webPushNotifier,
 		WebPushPublicKey: cfg.WebPushVAPIDPublicKey,
+		WebPushLinks:     cfg.WebPushChannelLinks,
 		MetricsEnabled:   cfg.MetricsEnabled,
 		AccessLog:        accessLog,
 		Environment:      cfg.Environment,

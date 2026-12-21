@@ -51,6 +51,7 @@ hook in `cmd/clickclack/main.go`.
 | — | `CLICKCLACK_WEBPUSH_VAPID_PUBLIC_KEY` | unset | Web Push P-256 public key; configure with the matching private key. Config key: `webpush_vapid_public_key`. |
 | — | `CLICKCLACK_WEBPUSH_VAPID_PRIVATE_KEY` | unset | Web Push private key. Keep it in the server's secret storage. Config key: `webpush_vapid_private_key`. |
 | — | `CLICKCLACK_WEBPUSH_SUBJECT` | public URL | Operator contact as a `mailto:` or HTTPS URI. Config key: `webpush_subject`. See [phone notifications](features/push-notifications.md) for setup and rotation. |
+| — | `CLICKCLACK_WEBPUSH_CHANNEL_LINKS` | unset | Whitespace-separated `<channel id>=<https URL>` entries: a tap on a push notification from that channel opens the URL instead of the conversation. Config key: `webpush_channel_links`, an object. Only this configuration sets it; see [opening an outside page](features/push-notifications.md#opening-an-outside-page-instead). |
 | —                     | `CLICKCLACK_R2_ACCOUNT_ID`       | unset       | Cloudflare account ID for `r2://` uploads. |
 | —                     | `CLICKCLACK_R2_ACCESS_KEY_ID`    | unset       | R2 API token access key ID. |
 | —                     | `CLICKCLACK_R2_SECRET_ACCESS_KEY`| unset       | R2 API token secret access key. |

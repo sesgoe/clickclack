@@ -948,6 +948,123 @@ test.describe("a device registered under a signed-in session", () => {
     expect((await readState()).last_read_seq).toBe(before.last_seq);
   });
 
+  // A server's operator can name an outside page for one channel's taps. The
+  // worker opens it only when it is an https page; anything else in that field
+  // is ignored and the tap opens the conversation, as ever.
+  for (const outside of [true, false]) {
+    test(`a tap ${outside ? "opens the outside https page the server named and reads the room" : "ignores a page that is not https and opens the conversation"}`, async ({
+      page,
+      context,
+    }) => {
+      const userID = await signInByMagicLink(page, "Approver");
+      const room = await sessionRoom(page, "Approver");
+      // The app stays open on another room: a tap that opens the app moves it.
+      const elsewhere = await page.request.post(`/api/workspaces/${room.workspaceID}/channels`, {
+        headers: csrf,
+        data: { name: "elsewhere", kind: "public" },
+      });
+      expect(elsewhere.status()).toBe(201);
+      const { channel: away } = (await elsewhere.json()) as { channel: { route_id: string } };
+      await room.post("a request is waiting");
+      const readState = async () => {
+        const response = await page.request.get(`/api/workspaces/${room.workspaceID}/channels`);
+        expect(response.ok()).toBe(true);
+        const { channels } = (await response.json()) as {
+          channels: { id: string; last_seq: number; unread_count: number }[];
+        };
+        return channels.find((channel) => channel.id === room.channelID)!;
+      };
+      const before = await readState();
+      expect(before.unread_count).toBe(1);
+      await page.goto(room.route.replace(/[^/]+$/, away.route_id));
+      await waitForAppReady(page);
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
+        await navigator.serviceWorker.ready;
+      });
+      const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+
+      // Shows the push the way the worker would, then taps the notification's
+      // body, and answers every window the tap asked for.
+      const link = `${outside ? "https" : "http"}://dashboard.example.com/requests`;
+      const opened = await worker.evaluate(
+        async (payload) => {
+          const scope = self as unknown as {
+            registration: {
+              showNotification: (title: string, options: NotificationOptions) => Promise<void>;
+            };
+            clients: {
+              openWindow: (target: string) => Promise<null>;
+              matchAll: (options?: unknown) => Promise<unknown[]>;
+            };
+            dispatchEvent: (event: Event) => boolean;
+            ExtendableEvent: new (type: string) => Event;
+          };
+          let data: unknown;
+          const original = scope.registration.showNotification;
+          scope.registration.showNotification = async (_title, given) => {
+            data = given.data;
+          };
+          const push = new Event("push");
+          let pending: Promise<unknown> = Promise.resolve();
+          Object.defineProperty(push, "data", { value: { json: () => payload } });
+          Object.defineProperty(push, "waitUntil", {
+            value: (promise: Promise<unknown>) => {
+              pending = promise;
+            },
+          });
+          try {
+            scope.dispatchEvent(push);
+            await pending;
+          } finally {
+            scope.registration.showNotification = original;
+          }
+          const requested: string[] = [];
+          scope.clients.openWindow = async (target) => {
+            requested.push(target);
+            return null;
+          };
+          // Opening the app starts by looking for its window; an outside page
+          // never looks.
+          let lookedForApp = false;
+          const matchAll = scope.clients.matchAll.bind(scope.clients);
+          scope.clients.matchAll = (options) => {
+            lookedForApp = true;
+            return matchAll(options);
+          };
+          const click = new scope.ExtendableEvent("notificationclick");
+          Object.defineProperty(click, "notification", { value: { data, close() {} } });
+          try {
+            scope.dispatchEvent(click);
+          } catch {
+            // A synthetic event cannot extend its lifetime; the handler has already started.
+          }
+          return { requested, lookedForApp };
+        },
+        {
+          user_id: userID,
+          title: "Rook in #approvals",
+          body: "a request is waiting",
+          url: `/app/${room.workspaceID}/${room.channelID}`,
+          tag: "t",
+          read_path: `/api/channels/${room.channelID}/read`,
+          read_seq: before.last_seq,
+          open_url: link,
+        },
+      );
+      if (outside) {
+        // The page opens, the app is left where it was, and the room is read.
+        expect(opened).toEqual({ requested: [link], lookedForApp: false });
+        await expect
+          .poll(async () => (await readState()).unread_count, { timeout: 10_000 })
+          .toBe(0);
+      } else {
+        expect(opened).toEqual({ requested: [], lookedForApp: true });
+        await expect(page).toHaveURL(new RegExp(`${room.route}$`));
+      }
+    });
+  }
+
   test("a service worker hides a previous account's private preview", async ({ page, context }) => {
     const accountA = await signInByMagicLink(page, "Preview owner");
     const room = await sessionRoom(page, "Preview owner");

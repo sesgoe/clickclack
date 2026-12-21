@@ -61,6 +61,9 @@ type Message struct {
 	// {"seq": ReadSeq} to ReadPath; both are empty when there is no such action.
 	ReadPath string `json:"read_path,omitempty"`
 	ReadSeq  int64  `json:"read_seq,omitempty"`
+	// OpenURL is the outside page a tap opens instead of URL. It comes from
+	// the server's configuration alone, never from the message.
+	OpenURL string `json:"open_url,omitempty"`
 }
 
 // Sender holds the application server identity shared by every push.

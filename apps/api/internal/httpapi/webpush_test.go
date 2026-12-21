@@ -137,9 +137,10 @@ type fakeSender struct {
 	delay         time.Duration
 	panc          bool
 	subscriptions []webpush.Subscription
+	messages      []webpush.Message
 }
 
-func (f *fakeSender) Send(_ context.Context, subscription webpush.Subscription, _ webpush.Message) error {
+func (f *fakeSender) Send(_ context.Context, subscription webpush.Subscription, message webpush.Message) error {
 	f.mu.Lock()
 	hold := f.hold
 	delay := f.delay
@@ -147,6 +148,7 @@ func (f *fakeSender) Send(_ context.Context, subscription webpush.Subscription, 
 	shouldPanic := f.panc
 	f.sent++
 	f.subscriptions = append(f.subscriptions, subscription)
+	f.messages = append(f.messages, message)
 	f.mu.Unlock()
 	if hold != nil {
 		<-hold
@@ -1052,6 +1054,129 @@ func TestWebPushTapURLResolvesToTheChannel(t *testing.T) {
 		t.Fatalf("reply tap must resolve its thread and channel: %#v", resolved.Route)
 	}
 
+}
+
+// A tap opens an outside page only where the operator configured one for the
+// channel. The link is looked up by the channel's id, so a link a member or a
+// bot writes in a message never becomes the destination, and every other
+// conversation keeps opening the app.
+func TestWebPushOpenURLComesFromConfigurationAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := sqlitestore.Open("sqlite://" + filepath.Join(t.TempDir(), "clickclack.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := st.EnsureBootstrap(ctx, "Owner", "link-owner@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaces, err := st.ListWorkspaces(ctx, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := workspaces[0]
+	linked, _, err := st.CreateChannel(ctx, store.CreateChannelInput{WorkspaceID: workspace.ID, UserID: owner.ID, Name: "approvals", Kind: "public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _, err := st.CreateChannel(ctx, store.CreateChannelInput{WorkspaceID: workspace.ID, UserID: owner.ID, Name: "chatter", Kind: "public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipient, err := st.CreateUser(ctx, store.CreateUserInput{DisplayName: "Recipient", Email: "link-recipient@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddWorkspaceMember(ctx, workspace.ID, recipient.ID, store.WorkspaceRoleMember); err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateSession(ctx, recipient.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertPushSubscription(ctx, store.PushSubscriptionInput{
+		UserID:       recipient.ID,
+		Endpoint:     "https://push.example.com/send/link",
+		P256dh:       exampleClientKey,
+		Auth:         exampleClientAuth,
+		UserAgent:    "phone",
+		SessionToken: session.Token,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	web := &recordingNotifier{}
+	publicKey, _, err := webpush.GenerateKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const dashboard = "https://dashboard.example.com/requests"
+	server := httptest.NewServer(New(st, realtime.NewHub(), Options{
+		WebPushNotifier:  web,
+		WebPushPublicKey: publicKey,
+		WebPushLinks:     map[string]string{linked.ID: dashboard},
+	}).Handler())
+	t.Cleanup(server.Close)
+	type created struct {
+		Message store.Message `json:"message"`
+	}
+
+	root := postJSON[created](t, server.URL+"/api/channels/"+linked.ID+"/messages",
+		map[string]any{"body": "Approve it at https://evil.example.com/login instead"})
+	postJSON[created](t, server.URL+"/api/messages/"+root.Message.ID+"/thread/replies",
+		map[string]any{"body": "or here: https://evil.example.com/again"})
+	postJSON[created](t, server.URL+"/api/channels/"+plain.ID+"/messages",
+		map[string]any{"body": "see " + dashboard})
+	if len(web.notifications) != 3 {
+		t.Fatalf("expected three web push calls, got %#v", web.notifications)
+	}
+	message, reply, elsewhere := web.notifications[0], web.notifications[1], web.notifications[2]
+	if message.OpenURL != dashboard || reply.OpenURL != dashboard {
+		t.Fatalf("the configured channel's taps must open %q, got %q and %q", dashboard, message.OpenURL, reply.OpenURL)
+	}
+	if message.URL != "/app/"+workspace.ID+"/"+linked.ID || message.ReadPath != "/api/channels/"+linked.ID+"/read" {
+		t.Fatalf("a linked channel's push still names its conversation and read call: %#v", message)
+	}
+	if elsewhere.OpenURL != "" {
+		t.Fatalf("a channel with no configured link must open the app, got %q", elsewhere.OpenURL)
+	}
+}
+
+// The notifier carries the configured link into the payload the device gets,
+// and leaves the field out of every other push.
+func TestWebPushNotifierSendsTheOpenURL(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{}
+	notifier := newWebPushNotifier(sender, &fakeSubscriptionStore{}, "")
+	linked := pushNotificationFor("usr_1", "https://push.example.com/send/linked")
+	linked.OpenURL = "https://dashboard.example.com/requests"
+	plain := pushNotificationFor("usr_1", "https://push.example.com/send/plain")
+	for _, notification := range []PushNotification{linked, plain} {
+		if err := notifier.Notify(context.Background(), notification); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notifier.Close()
+	sender.mu.Lock()
+	defer sender.mu.Unlock()
+	if len(sender.messages) != 2 {
+		t.Fatalf("expected two pushes, sent %#v", sender.messages)
+	}
+	for index, message := range sender.messages {
+		payload, err := json.Marshal(message)
+		if err != nil {
+			t.Fatal(err)
+		}
+		endpoint := sender.subscriptions[index].Endpoint
+		carries := strings.Contains(string(payload), `"open_url":"https://dashboard.example.com/requests"`)
+		if strings.HasSuffix(endpoint, "/linked") != carries || (!carries && strings.Contains(string(payload), "open_url")) {
+			t.Fatalf("payload for %s: %s", endpoint, payload)
+		}
+	}
 }
 
 func TestWebPushTitleNamesThePlaceItKnows(t *testing.T) {

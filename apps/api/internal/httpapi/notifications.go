@@ -24,6 +24,7 @@ type PushNotification struct {
 	URL           string
 	ReadPath      string
 	ReadSeq       int64
+	OpenURL       string
 	Subscriptions []store.PushSubscriptionTarget
 }
 
@@ -71,6 +72,7 @@ func (s *Server) notifyMessageCreated(ctx context.Context, message store.Message
 			Subscriptions: subscriptions,
 		}
 		notification.ReadPath, notification.ReadSeq = webPushRead(message)
+		notification.OpenURL = s.webPushOpenURL(message)
 		if err := s.webPushNotifier.Notify(ctx, notification); err != nil {
 			log.Printf("web push notification failed for user %s: %v", recipient.UserID, err)
 		}
@@ -155,6 +157,17 @@ func webPushURL(message store.Message) string {
 		return "/app"
 	}
 	return "/app/" + url.PathEscape(message.WorkspaceID) + "/" + url.PathEscape(target)
+}
+
+// webPushOpenURL is the outside page the operator configured for the message's
+// channel, replies in its threads included, or nothing. It is looked up by the
+// channel's id alone: nothing a member or a bot writes, in a message or in the
+// channel's name, can choose where a tap goes.
+func (s *Server) webPushOpenURL(message store.Message) string {
+	if message.ChannelID == "" {
+		return ""
+	}
+	return s.webPushLinks[message.ChannelID]
 }
 
 // webPushRead names the read-marker call that marks the conversation read

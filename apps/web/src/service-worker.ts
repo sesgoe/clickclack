@@ -1,5 +1,6 @@
 // ClickClack's service worker exists for one job: showing a notification the
-// server pushed, opening the right conversation when it is tapped, and marking
+// server pushed, opening the right conversation when it is tapped (or the
+// outside page the server's operator configured for its channel), and marking
 // that conversation read from the notification's "Mark as read" button.
 //
 // It installs no fetch handler and caches nothing, so a release behaves
@@ -7,6 +8,7 @@
 // someone turns push on, never on load and never from an embed.
 
 import { pushLandingURL } from "./lib/push-landing";
+import { pushOutsideLink } from "./lib/push-link";
 
 interface ExtendableEvent extends Event {
   waitUntil(promise: Promise<unknown>): void;
@@ -63,6 +65,7 @@ type PushPayload = {
   url?: string;
   read_path?: string;
   read_seq?: number;
+  open_url?: string;
 };
 
 const worker = self as unknown as WorkerScope;
@@ -115,13 +118,14 @@ async function showPushNotification(payload: PushPayload): Promise<void> {
       ? payload.url
       : FALLBACK_URL;
   const read = authorized ? readTarget(payload) : null;
+  const openURL = authorized ? pushOutsideLink(payload.open_url) : null;
   await worker.registration.showNotification((authorized && payload.title) || FALLBACK_TITLE, {
     body: (authorized && payload.body) || "Open ClickClack to check your messages.",
     tag: (authorized && payload.tag) || "clickclack",
     icon: "/icon-192.png",
     // Android draws the status-bar badge from the alpha channel alone: an opaque icon is a white square.
     badge: "/badge-96.png",
-    data: { url, read },
+    data: { url, read, openURL },
     // Chrome on Android and desktop draw these; Safari ignores them.
     ...(read ? { actions: [{ action: MARK_READ_ACTION, title: "Mark as read" }] } : {}),
   } as NotificationOptions);
@@ -141,13 +145,31 @@ async function markAppIcon(): Promise<void> {
 
 worker.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const data = event.notification.data as { url?: string; read?: ReadTarget | null } | undefined;
+  const data = event.notification.data as
+    | { url?: string; read?: ReadTarget | null; openURL?: string | null }
+    | undefined;
   if (event.action === MARK_READ_ACTION) {
     if (data?.read) event.waitUntil(markRead(data.read));
     return;
   }
-  event.waitUntil(openApp(typeof data?.url === "string" ? data.url : FALLBACK_URL));
+  const url = typeof data?.url === "string" ? data.url : FALLBACK_URL;
+  const outside = pushOutsideLink(data?.openURL);
+  event.waitUntil(outside ? openOutside(outside, url, data?.read ?? null) : openApp(url));
 });
+
+// The channel's notifications open an outside page the server's operator
+// configured, not the conversation. The tap is also the reading: the person
+// may never open the channel, so the conversation is marked read through the
+// notified message, as the button does. A browser that refuses the page gets
+// the conversation, as before.
+async function openOutside(link: string, url: string, read: ReadTarget | null): Promise<void> {
+  const opened = worker.clients.openWindow(link).then(
+    () => true,
+    () => false,
+  );
+  if (read) await markRead(read);
+  if (!(await opened)) await openApp(url);
+}
 
 // Only a read call the server named, for one of the app's own read endpoints,
 // becomes a button.
