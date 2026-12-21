@@ -191,6 +191,39 @@ func (s *Store) RevokeSession(ctx context.Context, token string) error {
 	return err
 }
 
+// RenewSession slides a live session's expiry forward (store.RenewedSessionExpiry).
+// The update matches the expiry it read, so a session revoked or renewed in
+// between is left as it is.
+func (s *Store) RenewSession(ctx context.Context, token string) (store.Session, bool, error) {
+	token = strings.TrimSpace(token)
+	hash := tokenHash(token)
+	row, err := s.q.GetSessionUser(ctx, hash)
+	if err != nil {
+		return store.Session{}, false, err
+	}
+	expiresAt, ok := store.RenewedSessionExpiry(row.SessionExpiresAt, time.Now())
+	if !ok {
+		return store.Session{}, false, nil
+	}
+	rows, err := s.q.RenewSessionExpiry(ctx, storedb.RenewSessionExpiryParams{
+		NewExpiresAt: expiresAt,
+		TokenHash:    hash,
+		OldExpiresAt: row.SessionExpiresAt,
+	})
+	if err != nil || rows != 1 {
+		return store.Session{}, false, err
+	}
+	return store.Session{Token: token, UserID: row.ID, ExpiresAt: expiresAt}, true, nil
+}
+
+// RevokeUserSessions ends every live session of one user: a lost device.
+func (s *Store) RevokeUserSessions(ctx context.Context, userID string) (int64, error) {
+	return s.q.RevokeAllUserSessions(ctx, storedb.RevokeAllUserSessionsParams{
+		RevokedAt: sqlText(now()),
+		UserID:    strings.TrimSpace(userID),
+	})
+}
+
 // GetUserPasswordHash returns the stored hash for an account, or an empty
 // string when the account has no password on file. Callers read the empty
 // string as "not enrolled" rather than as a lookup failure.
@@ -338,7 +371,7 @@ func newSession(userID string) store.Session {
 		Token:     newID("sst"),
 		UserID:    userID,
 		CreatedAt: now(),
-		ExpiresAt: time.Now().UTC().Add(30 * 24 * time.Hour).Format(time.RFC3339Nano),
+		ExpiresAt: time.Now().UTC().Add(store.SessionLifetime).Format(time.RFC3339Nano),
 	}
 }
 

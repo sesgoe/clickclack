@@ -23,6 +23,15 @@ conflicts on every rebase.
 
 ## Releases
 
+### `v0.10.0-ses.3`
+
+- **Sessions renew while used, and last a year.** Upstream's sessions end a fixed 30 days after sign-in,
+  which signed people out monthly however often they used the app. Now each `GET /api/me` (every app start
+  and every push the app handles) moves a live session's expiry to a year from now, at most once a day, and
+  sends the cookie again with it; existing 30-day sessions are renewed the same way on their next use. An
+  ended or signed-out session is never revived.
+- **`clickclack admin user sign-out --email EMAIL`** ends every session of one account, for a lost device.
+
 ### `v0.10.0-ses.2`
 
 - **A channel's push notifications can open an outside page.** The operator maps a channel id to an

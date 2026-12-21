@@ -32,6 +32,15 @@ is the default; require real sessions.
 Unknown or signed-out bearer and cookie sessions return HTTP 401 with
 `session not found or signed out; sign in again`. Expired sessions return
 `session expired`; temporary session lookup failures return HTTP 503 and can be retried.
+
+Sessions last a year (`store.SessionLifetime`) and slide (fork): each `GET /api/me`
+moves a live session's expiry to a year from now, at most once a day, and sends
+the session cookie again with that expiry when the cookie was the credential. The
+web app calls `/api/me` on every start and for every push it handles, so a device
+in use never signs out; one unused for a year does. An ended or signed-out session
+is never revived. `clickclack admin user sign-out (--email EMAIL | --user USER_ID)`
+ends every session of one account (a lost device); its push subscriptions stop
+with them.
 An `X-ClickClack-User` ID that matches no user returns HTTP 401 with
 `X-ClickClack-User does not match any user on this server; use a user ID from this server (CLI: --user-id or CLICKCLACK_USER_ID)`.
 

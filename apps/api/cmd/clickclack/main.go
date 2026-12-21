@@ -305,8 +305,11 @@ func admin(args []string) error {
 		if len(args) >= 2 && args[1] == "notifications" {
 			return adminUserNotifications(args[2:], os.Stdout)
 		}
+		if len(args) >= 2 && args[1] == "sign-out" {
+			return adminUserSignOut(args[2:], os.Stdout)
+		}
 		if len(args) < 2 || args[1] != "create" {
-			return fmt.Errorf("usage: clickclack admin user (create --name NAME --email EMAIL | set-password --email EMAIL | notifications --email EMAIL [--default all|mentions|muted] [--channel CHANNEL_ID --preference all|mentions|muted]...)")
+			return fmt.Errorf("usage: clickclack admin user (create --name NAME --email EMAIL | set-password --email EMAIL | sign-out --email EMAIL | notifications --email EMAIL [--default all|mentions|muted] [--channel CHANNEL_ID --preference all|mentions|muted]...)")
 		}
 		flags := flag.NewFlagSet("admin user create", flag.ExitOnError)
 		data := flags.String("data", defaultData(), "data directory")

@@ -1841,6 +1841,19 @@ SET revoked_at = sqlc.arg(revoked_at)
 WHERE token_hash = sqlc.arg(token_hash)
   AND revoked_at IS NULL;
 
+-- name: RenewSessionExpiry :execrows
+UPDATE sessions
+SET expires_at = sqlc.arg(new_expires_at)
+WHERE token_hash = sqlc.arg(token_hash)
+  AND revoked_at IS NULL
+  AND expires_at = sqlc.arg(old_expires_at);
+
+-- name: RevokeAllUserSessions :execrows
+UPDATE sessions
+SET revoked_at = sqlc.arg(revoked_at)
+WHERE user_id = sqlc.arg(user_id)
+  AND revoked_at IS NULL;
+
 -- name: GetUserPasswordHash :one
 SELECT password_hash
 FROM user_passwords

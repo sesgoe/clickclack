@@ -18,6 +18,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, err)
 		return
 	}
+	// The app asks /api/me on every start and for every push it handles, so
+	// renewing here keeps any device in use signed in.
+	s.renewSession(w, r, act)
 	preferences, err := s.store.GetAppearancePreferences(r.Context(), act.user.ID)
 	payload := currentUserPayload{User: act.user, AppearancePreferences: preferences}
 	if err == nil {

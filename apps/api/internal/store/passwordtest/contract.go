@@ -29,6 +29,8 @@ func Run(t *testing.T, open func(*testing.T) (store.Store, *sql.DB)) {
 		{"CreateSessionForVerifiedPassword", testCreateSessionForVerifiedPassword},
 		{"ChangeUserPasswordReplacesAndRevokesInOneCommit", testChangeUserPasswordReplacesAndRevokesInOneCommit},
 		{"ChangeUserPasswordRefusesStaleVerificationsAndDeadSessions", testChangeUserPasswordRefusesStaleVerificationsAndDeadSessions},
+		{"RenewSessionSlidesALiveSessionOnly", testRenewSessionSlidesALiveSessionOnly},
+		{"RevokeUserSessionsEndsOneUsersSessions", testRevokeUserSessionsEndsOneUsersSessions},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -444,4 +446,118 @@ func countUserSessions(t *testing.T, st fixture, userID string) int {
 		t.Fatal(err)
 	}
 	return count
+}
+
+func testRenewSessionSlidesALiveSessionOnly(t *testing.T, st fixture) {
+	ctx := context.Background()
+	user, err := st.CreateUser(ctx, store.CreateUserInput{DisplayName: "Laura", Email: "laura@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.CreateSession(ctx, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setExpiry := func(expiry string) {
+		t.Helper()
+		if _, err := st.db.ExecContext(ctx, `UPDATE sessions SET expires_at = $1 WHERE id = $2`, expiry, session.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readExpiry := func() string {
+		t.Helper()
+		var expiry string
+		if err := st.db.QueryRowContext(ctx, `SELECT expires_at FROM sessions WHERE id = $1`, session.ID).Scan(&expiry); err != nil {
+			t.Fatal(err)
+		}
+		return expiry
+	}
+
+	// A fresh session was just given a full lifetime: nothing to renew.
+	if _, renewed, err := st.RenewSession(ctx, session.Token); err != nil || renewed {
+		t.Fatalf("fresh session: renewed=%v err=%v, want no renewal", renewed, err)
+	}
+
+	// A session near its end (an old 30-day one) gets a year from now.
+	nearEnd := time.Now().UTC().Add(72 * time.Hour).Format(time.RFC3339Nano)
+	setExpiry(nearEnd)
+	before := time.Now().UTC()
+	renewedSession, renewed, err := st.RenewSession(ctx, session.Token)
+	if err != nil || !renewed {
+		t.Fatalf("near-end session: renewed=%v err=%v, want a renewal", renewed, err)
+	}
+	if renewedSession.Token != session.Token || renewedSession.UserID != user.ID {
+		t.Fatalf("renewal returned %#v, want the same token and user", renewedSession)
+	}
+	expiry, err := time.Parse(time.RFC3339Nano, readExpiry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expiry.Before(before.Add(store.SessionLifetime)) || renewedSession.ExpiresAt != readExpiry() {
+		t.Fatalf("stored expiry %s, returned %s; want about a year from now", readExpiry(), renewedSession.ExpiresAt)
+	}
+	if _, err := st.GetSessionUser(ctx, session.Token); err != nil {
+		t.Fatalf("renewed session stopped resolving: %v", err)
+	}
+
+	// An ended session is never revived.
+	ended := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
+	setExpiry(ended)
+	if _, renewed, err := st.RenewSession(ctx, session.Token); err != nil || renewed {
+		t.Fatalf("ended session: renewed=%v err=%v, want no renewal", renewed, err)
+	}
+	if readExpiry() != ended {
+		t.Fatalf("ended session's expiry changed to %s", readExpiry())
+	}
+
+	// Nor is a signed-out one.
+	setExpiry(nearEnd)
+	if err := st.RevokeSession(ctx, session.Token); err != nil {
+		t.Fatal(err)
+	}
+	if _, renewed, err := st.RenewSession(ctx, session.Token); !errors.Is(err, sql.ErrNoRows) || renewed {
+		t.Fatalf("signed-out session: renewed=%v err=%v, want sql.ErrNoRows", renewed, err)
+	}
+	if readExpiry() != nearEnd {
+		t.Fatalf("signed-out session's expiry changed to %s", readExpiry())
+	}
+}
+
+func testRevokeUserSessionsEndsOneUsersSessions(t *testing.T, st fixture) {
+	ctx := context.Background()
+	lost, err := st.CreateUser(ctx, store.CreateUserInput{DisplayName: "Lost", Email: "lost@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bystander, err := st.CreateUser(ctx, store.CreateUserInput{DisplayName: "Bystander", Email: "bystander@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var phone, laptop, theirs store.Session
+	for _, s := range []struct {
+		into   *store.Session
+		userID string
+	}{{&phone, lost.ID}, {&laptop, lost.ID}, {&theirs, bystander.ID}} {
+		if *s.into, err = st.CreateSession(ctx, s.userID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.RevokeSession(ctx, laptop.Token); err != nil {
+		t.Fatal(err)
+	}
+	ended, err := st.RevokeUserSessions(ctx, lost.ID)
+	if err != nil || ended != 1 {
+		t.Fatalf("ended=%d err=%v, want the one live session", ended, err)
+	}
+	for _, session := range []store.Session{phone, laptop} {
+		if _, err := st.GetSessionUser(ctx, session.Token); err == nil {
+			t.Fatal("a signed-out user's session still resolves")
+		}
+	}
+	if _, err := st.GetSessionUser(ctx, theirs.Token); err != nil {
+		t.Fatalf("another user's session was ended: %v", err)
+	}
+	if ended, err := st.RevokeUserSessions(ctx, lost.ID); err != nil || ended != 0 {
+		t.Fatalf("second sign-out: ended=%d err=%v, want 0", ended, err)
+	}
 }

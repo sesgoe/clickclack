@@ -6231,6 +6231,28 @@ func (q *Queries) RemoveReaction(ctx context.Context, arg RemoveReactionParams) 
 	return result.RowsAffected()
 }
 
+const renewSessionExpiry = `-- name: RenewSessionExpiry :execrows
+UPDATE sessions
+SET expires_at = $1
+WHERE token_hash = $2
+  AND revoked_at IS NULL
+  AND expires_at = $3
+`
+
+type RenewSessionExpiryParams struct {
+	NewExpiresAt string `json:"new_expires_at"`
+	TokenHash    string `json:"token_hash"`
+	OldExpiresAt string `json:"old_expires_at"`
+}
+
+func (q *Queries) RenewSessionExpiry(ctx context.Context, arg RenewSessionExpiryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renewSessionExpiry, arg.NewExpiresAt, arg.TokenHash, arg.OldExpiresAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const replaceVerifiedUserPassword = `-- name: ReplaceVerifiedUserPassword :execrows
 UPDATE user_passwords
 SET password_hash = $1,
@@ -6494,6 +6516,26 @@ type RevokeAllBotTokensParams struct {
 
 func (q *Queries) RevokeAllBotTokens(ctx context.Context, arg RevokeAllBotTokensParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, revokeAllBotTokens, arg.RevokedAt, arg.BotUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const revokeAllUserSessions = `-- name: RevokeAllUserSessions :execrows
+UPDATE sessions
+SET revoked_at = $1
+WHERE user_id = $2
+  AND revoked_at IS NULL
+`
+
+type RevokeAllUserSessionsParams struct {
+	RevokedAt sql.NullString `json:"revoked_at"`
+	UserID    string         `json:"user_id"`
+}
+
+func (q *Queries) RevokeAllUserSessions(ctx context.Context, arg RevokeAllUserSessionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, revokeAllUserSessions, arg.RevokedAt, arg.UserID)
 	if err != nil {
 		return 0, err
 	}

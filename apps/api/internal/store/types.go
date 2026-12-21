@@ -1414,6 +1414,11 @@ type Store interface {
 	CreateSession(ctx context.Context, userID string) (Session, error)
 	GetSessionUser(ctx context.Context, token string) (User, error)
 	RevokeSession(ctx context.Context, token string) error
+	// RenewSession moves a live session's expiry to SessionLifetime from now,
+	// at most once per SessionRenewInterval; renewed is false when it did not.
+	RenewSession(ctx context.Context, token string) (session Session, renewed bool, err error)
+	// RevokeUserSessions ends every live session of one user and returns how many.
+	RevokeUserSessions(ctx context.Context, userID string) (int64, error)
 	GetPasswordLogin(ctx context.Context, identifier string) (PasswordLogin, error)
 	CreateSessionForVerifiedPassword(ctx context.Context, userID, verifiedHash string) (Session, error)
 	GetUserPasswordHash(ctx context.Context, userID string) (string, error)

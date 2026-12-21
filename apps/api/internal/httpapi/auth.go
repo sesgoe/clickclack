@@ -277,6 +277,23 @@ func requestSessionToken(r *http.Request, cookieName string) string {
 	return ""
 }
 
+// renewSession slides the caller's session forward (store.RenewSession) and,
+// when the session came from the cookie, sends the cookie again with the new
+// expiry, since the browser drops it at the old one. A failed renewal leaves
+// the session as it was: the request itself is already authenticated.
+func (s *Server) renewSession(w http.ResponseWriter, r *http.Request, act actor) {
+	if act.sessionToken == "" {
+		return
+	}
+	session, renewed, err := s.store.RenewSession(r.Context(), act.sessionToken)
+	if err != nil || !renewed {
+		return
+	}
+	if cookie, err := requestCookie(r, s.cookies.Session); err == nil && cookie.Value == act.sessionToken {
+		s.setSessionCookie(w, r, session)
+	}
+}
+
 // logout revokes the session the caller authenticated with and expires the
 // cookie. It succeeds even without a valid session so that a stale browser can
 // always return to a signed-out state.
